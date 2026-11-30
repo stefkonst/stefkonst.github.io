@@ -59,7 +59,7 @@ header p{margin:0 auto;max-width:560px;color:var(--soft)}
 .pot.locked{background:repeating-linear-gradient(45deg,var(--line),var(--line) 4px,var(--card) 4px,var(--card) 8px)!important;
   color:var(--soft)!important;cursor:not-allowed}
 .pot.locked::after{content:"🔒";position:absolute;font-size:.7rem;bottom:-4px;right:-4px}
-.pot.done::after{content:"♥";position:absolute;font-size:.85rem;top:-6px;right:-4px;color:var(--accent2);
+.pot.done::after{content:"✓";position:absolute;font-size:.85rem;top:-6px;right:-4px;color:var(--accent2);
   background:var(--card);border-radius:50%;width:18px;height:18px;display:flex;align-items:center;justify-content:center}
 .pot.today{box-shadow:0 0 0 3px var(--gold),0 0 18px var(--gold)}
 .info{margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--bg);border:1px dashed var(--line);font-size:.95rem}
@@ -121,7 +121,7 @@ footer{text-align:center;color:var(--soft);margin-top:30px;font-family:Caveat,cu
 <body>
 <div class="wrap">
   <header>
-    <div class="kicker">pour mon Dadou ♥</div>
+    <div class="kicker">pour Dadou</div>
     <h1>Calendrier de l'Avent 2026</h1>
     <p>Chaque jour, une nouvelle couleur. Peins toutes les cases de son numéro et ton cadeau du jour apparaîtra. Le 24, le tableau sera complet.</p>
     <div id="status">…</div>
@@ -152,7 +152,6 @@ footer{text-align:center;color:var(--soft);margin-top:30px;font-family:Caveat,cu
       </div>
     </aside>
   </div>
-  <footer>Je t'aime, ta Stef</footer>
 </div>
 
 <div class="modal" id="modal"><div class="card" id="card"></div></div>
@@ -187,9 +186,21 @@ const regs = C.regions.map((r, i) => ({ id:i, day:r[0], x:r[1], y:r[2], rad:r[3]
 const byDay = Array.from({length:N+1}, () => []);
 regs.forEach(r => byDay[r.day].push(r));
 
-const now = new Date();
-function unlocked(d){ return PREVIEW || now >= new Date(YEAR, 11, d); }
-function todayDay(){ return (now.getFullYear() === YEAR && now.getMonth() === 11) ? Math.min(now.getDate(), 24) : (now > new Date(YEAR, 11, 24) ? 24 : 0); }
+// days unlock at midnight Swiss time, whatever the device's time zone
+function swiss(){
+  const p = {};
+  new Intl.DateTimeFormat('en-GB', { timeZone:'Europe/Zurich', year:'numeric', month:'numeric', day:'numeric',
+    hour:'numeric', minute:'numeric', hourCycle:'h23' }).formatToParts(new Date()).forEach(x => p[x.type] = +x.value);
+  return p;  // {year, month, day, hour, minute}
+}
+let Z = swiss();
+function todayDay(){
+  if (Z.year > YEAR) return 24;
+  if (Z.year < YEAR || Z.month < 12) return 0;
+  return Math.min(Z.day, 24);
+}
+function unlocked(d){ return PREVIEW || d <= todayDay(); }
+function untilMidnight(){ const m = 24*60 - (Z.hour*60 + Z.minute); return `${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')}`; }
 function dayDone(d){ return byDay[d].every(r => filled.has(r.id)); }
 
 // --- region map
@@ -278,7 +289,7 @@ function updateInfo(){
   if (!sel){ info.innerHTML = 'Choisis une couleur débloquée dans la palette, puis touche les cases qui portent son numéro.'; return; }
   const tot = byDay[sel].length, f = byDay[sel].filter(r => filled.has(r.id)).length;
   info.innerHTML = dayDone(sel)
-    ? `Couleur <b>n°${sel}</b> terminée ♥ <button class="btn" style="margin-top:8px;padding:4px 12px" id="reopen">Revoir le cadeau</button>`
+    ? `Couleur <b>n°${sel}</b> terminée <button class="btn" style="margin-top:8px;padding:4px 12px" id="reopen">Revoir le cadeau</button>`
     : `Couleur <b>n°${sel}</b> : ${f} / ${tot} case${tot>1?'s':''} peinte${f>1?'s':''}<div class="bar"><i style="width:${100*f/tot}%"></i></div>`;
   const ro = document.getElementById('reopen'); if (ro) ro.onclick = () => showGift(sel);
 }
@@ -287,10 +298,11 @@ function updateStatus(){
   const done = Array.from({length:N}, (_, i) => i+1).filter(dayDone).length;
   if (PREVIEW) el.textContent = `Mode aperçu : tout est débloqué, rien n'est sauvegardé`;
   else if (td === 0){
-    const days = Math.ceil((new Date(YEAR, 11, 1) - now) / 864e5);
-    el.textContent = `Ouverture dans ${days} jour${days>1?'s':''} ✨ Rendez-vous le 1er décembre`;
-  } else if (done === N) el.textContent = `Tableau terminé ♥ Joyeux Noël mon amour`;
-  else el.textContent = `${done} / 24 cadeaux ouverts · couleur du jour : n°${td}`;
+    const days = Math.round((Date.UTC(YEAR, 11, 1) - Date.UTC(Z.year, Z.month - 1, Z.day)) / 864e5);
+    el.textContent = days > 1 ? `Ouverture dans ${days} jours : rendez-vous le 1er décembre`
+                              : `Première couleur dans ${untilMidnight()} (minuit, heure suisse)`;
+  } else if (done === N) el.textContent = `Tableau terminé. Joyeux Noël !`;
+  else el.textContent = `${done} / 24 cadeaux ouverts · couleur du jour : n°${td}` + (td < 24 ? ` · prochaine dans ${untilMidnight()}` : '');
 }
 function buildGiftList(){
   const ul = document.getElementById('glist'); ul.innerHTML = '';
@@ -304,7 +316,7 @@ function buildGiftList(){
   }
   if (all24()){
     const li = document.createElement('li'), b = document.createElement('button');
-    b.innerHTML = `<span class="d">♥</span><span>Voir la vraie photo</span>`;
+    b.innerHTML = `<span class="d">★</span><span>Voir la vraie photo</span>`;
     b.onclick = showPhoto; li.appendChild(b); ul.appendChild(li);
   }
   if (!any) ul.innerHTML = '<li class="empty">Ils apparaîtront ici au fur et à mesure.</li>';
@@ -348,7 +360,7 @@ cv.addEventListener('click', e => {
 
 document.getElementById('hint').onclick = () => {
   if (!sel) return toast('Choisis d\'abord une couleur 🎨');
-  if (dayDone(sel)) return toast('Cette couleur est déjà terminée ♥');
+  if (dayDone(sel)) return toast('Cette couleur est déjà terminée');
   flash = { day: sel, t0: performance.now() }; draw();
   kisses++; store.save(); updateKisses();
   toast(`Indice payé : 1 bisou 💋 · tu m'en dois ${kisses}`);
@@ -374,20 +386,19 @@ function showGift(d){
   const g = GIFTS[d-1];
   const body = g.type === 'bon'
     ? `<div class="coupon"><div class="bp">BON POUR</div><h3>${esc(g.title)}</h3><p>${esc(g.text)}</p>
-         <div class="sig">avec tout mon amour, Stef ♥</div>
-         <div class="meta"><span>N° ${String(d).padStart(2,'0')} / 24</span><span>Valable : pour toujours</span></div></div>`
+         <div class="meta"><span>N° ${String(d).padStart(2,'0')} / 24</span><span>Valable : sans limite</span></div></div>`
     : `<h3>${esc(g.title)}</h3><p>${esc(g.text)}</p>${g.clue ? `<div class="clue">🔎 Indice : ${esc(g.clue)}</div>` : ''}`;
   card.innerHTML = `<div class="swatch" style="background:${C.palette[d-1]}"></div>
     <div class="day">${d} décembre</div>${body}
-    ${d === 24 && all24() ? '<div class="reveal"><button class="btn" id="ph">Voir la vraie photo ♥</button></div>' : ''}
-    <button class="btn primary close" id="cl">Merci ♥</button>`;
+    ${d === 24 && all24() ? '<div class="reveal"><button class="btn" id="ph">Voir la vraie photo</button></div>' : ''}
+    <button class="btn primary close" id="cl">Fermer</button>`;
   modal.classList.add('on'); hearts();
   document.getElementById('cl').onclick = () => modal.classList.remove('on');
   const ph = document.getElementById('ph'); if (ph) ph.onclick = showPhoto;
 }
 function showPhoto(){
   card.innerHTML = `<img src="photo.jpg" alt="Notre photo" style="width:100%;border-radius:12px;display:block">
-    <p class="yes">Le plus beau <span class="oui">oui<svg viewBox="0 0 60 20" preserveAspectRatio="none" aria-hidden="true"><path d="M2 13 C 14 9, 26 12, 36 9 S 52 8, 58 7"/></svg><span class="what">what</span></span> ♥</p>
+    <p class="yes">Le plus beau <span class="oui">oui<svg viewBox="0 0 60 20" preserveAspectRatio="none" aria-hidden="true"><path d="M2 13 C 14 9, 26 12, 36 9 S 52 8, 58 7"/></svg><span class="what">what</span></span></p>
     <button class="btn primary close" id="cl">Fermer</button>`;
   modal.classList.add('on'); hearts();
   document.getElementById('cl').onclick = () => modal.classList.remove('on');
@@ -397,7 +408,7 @@ function hearts(){
   const h = document.getElementById('hearts');
   for (let i = 0; i < 26; i++){
     const s = document.createElement('span');
-    s.textContent = ['♥','❤','✨','🎁','♥'][i % 5];
+    s.textContent = ['🎁','✨','⭐','🎄'][i % 4];
     s.style.left = Math.random()*100 + 'vw';
     s.style.color = ['#d2582a','#b23a48','#e9a23b'][i % 3];
     s.style.fontSize = (16 + Math.random()*22) + 'px';
@@ -419,6 +430,11 @@ function init(){
   if (PREVIEW) sel = 1;
   buildPalette(); updateInfo(); updateStatus(); buildGiftList(); updateKisses();
   document.fonts && document.fonts.ready.then(draw);
+  setInterval(() => {
+    const before = todayDay(); Z = swiss();
+    if (todayDay() !== before){ buildPalette(); draw(); if (!sel) { sel = todayDay(); buildPalette(); updateInfo(); } }
+    updateStatus();
+  }, 30000);
   draw();
 }
 })();
