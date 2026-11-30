@@ -250,7 +250,7 @@ function draw(){
     if (filled.has(r.id)) continue;
     const fs = Math.max(10, Math.min(26, r.rad * 1.1)) * SC;
     ctx.font = `800 ${fs}px Nunito, sans-serif`;
-    ctx.fillStyle = unlocked(r.day) ? '#6d5149' : '#c2b2aa';
+    ctx.fillStyle = '#7a625a';   // same shade for every number: today's colour must not stand out
     ctx.fillText(r.day, r.x*SC, r.y*SC + fs*0.05);
   }
   if (fl) requestAnimationFrame(draw); else flash = null;
