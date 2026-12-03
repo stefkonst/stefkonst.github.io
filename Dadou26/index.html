@@ -74,6 +74,7 @@ header p{margin:0 auto;max-width:560px;color:var(--soft)}
 .gifts li button{width:100%;text-align:left;font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);
   border-radius:10px;padding:8px 12px;cursor:pointer;display:flex;gap:10px;align-items:center}
 .gifts li button:hover{border-color:var(--accent)}
+.gifts li button.missed{font-style:italic;color:var(--accent2)}
 .gifts li button.todo{border-style:dashed;color:var(--soft)}
 .gifts li button.locked{color:var(--soft);opacity:.7;cursor:default}
 .gifts li button.locked:hover{border-color:var(--line)}
@@ -170,8 +171,9 @@ footer{text-align:center;color:var(--soft);margin-top:30px;font-family:Caveat,cu
 (() => {
 const C = window.CAL, N = 24, S = C.size, YEAR = 2026;
 const qs = new URLSearchParams(location.search);
-const PREVIEW = qs.get('apercu') === 'etoile';          // secret preview: everything unlocked, nothing saved
-const KEY = PREVIEW ? 'dadou26-preview' : 'dadou26-v1';
+const PREVIEW = qs.get('apercu') === 'etoile';          // secret preview: everything unlocked, saved separately from David's progress
+const VIEW = qs.has('suivi');                              // read-only follow link: shows David's online progress
+const KEY = PREVIEW ? 'dadou26-preview' : VIEW ? 'dadou26-view' : 'dadou26-v1';
 const SC = 2;                                            // canvas supersampling
 
 // --- gifts (lightly hidden so a peek at the source doesn't spoil them)
@@ -182,10 +184,15 @@ const GIFTS = (() => {
 })();
 
 // --- state
-let filled = new Set(), kisses = 0;
+let filled = new Set(), kisses = 0, pending = 0;
+let earned = new Set(), revealed = new Set(), firstRun = false;   // earned = days he painted himself; revealed = missed days he opened anyway
+   // pending = hints not yet sent to the online counter
 const store = {
-  load(){ try{ const v = JSON.parse(localStorage.getItem(KEY) || '{}'); filled = new Set(v.f || []); kisses = v.k || 0; }catch(e){} },
-  save(){ if (PREVIEW) return; try{ localStorage.setItem(KEY, JSON.stringify({ f:[...filled], k:kisses })); }catch(e){} }
+  load(){ try{ const v = JSON.parse(localStorage.getItem(KEY) || '{}'); filled = new Set(v.f || []); kisses = v.k || 0;
+    earned = new Set(v.e || []); revealed = new Set(v.r || []); firstRun = v.e === undefined;
+    pending = v.p !== undefined ? v.p : kisses;   // first load after the online counter: send every kiss counted so far
+  }catch(e){} },
+  save(){ try{ localStorage.setItem(KEY, JSON.stringify({ f:[...filled], k:kisses, p:pending, e:[...earned], r:[...revealed] })); }catch(e){} }
 };
 store.load();
 
@@ -303,7 +310,8 @@ function updateInfo(){
 function updateStatus(){
   const td = todayDay(), el = document.getElementById('status');
   const done = Array.from({length:N}, (_, i) => i+1).filter(dayDone).length;
-  if (PREVIEW) el.textContent = `Mode aperçu : tout est débloqué, rien n'est sauvegardé`;
+  if (PREVIEW) el.textContent = `Mode aperçu : tout est débloqué (progression séparée)`;
+  else if (VIEW) el.textContent = `Suivi en direct : ${done} / 24 cadeaux ouverts · couleur du jour : n°${td || '–'}`;
   else if (td === 0){
     const days = Math.round((Date.UTC(YEAR, 11, 1) - Date.UTC(Z.year, Z.month - 1, Z.day)) / 864e5);
     el.textContent = days > 1 ? `Ouverture dans ${days} jours : rendez-vous le 1er décembre`
@@ -322,7 +330,12 @@ function buildGiftList(){
     li.appendChild(b); ul.appendChild(li);
   };
   for (let d = 1; d <= td; d++){
-    if (dayDone(d)) row(`${d} déc`, esc(GIFTS[d-1].list || GIFTS[d-1].title), '', () => showGift(d));
+    if (dayDone(d) && !(PREVIEW || earned.has(d) || revealed.has(d)))
+      row(`${d} déc`, 'Sorry, missed your shot…', 'missed', () => {
+        if (!VIEW){ revealed.add(d); store.save(); syncZones(); }
+        showGift(d); buildGiftList();
+      });
+    else if (dayDone(d)) row(`${d} déc`, esc(GIFTS[d-1].list || GIFTS[d-1].title), '', () => showGift(d));
     else row(`${d} déc`, '🎨 à peindre : couleur n°' + d, 'todo', () => { sel = d; buildPalette(); updateInfo(); });
   }
   if (td < N) row(`${td+1} déc`, '🔒 ' + (td === 0 ? 'premier cadeau' : 'prochain cadeau'), 'locked', null);
@@ -337,6 +350,7 @@ function canvasPoint(e){
   return [Math.floor((e.clientX - r.left) / r.width * S), Math.floor((e.clientY - r.top) / r.height * S)];
 }
 cv.addEventListener('click', e => {
+  if (VIEW) return toast('Mode suivi : lecture seule');
   const [x, y] = canvasPoint(e);
   if (x < 0 || y < 0 || x >= S || y >= S) return;
   let reg = regs[ids[y*S + x]];
@@ -359,8 +373,9 @@ cv.addEventListener('click', e => {
     reg = best;
   }
   if (filled.has(reg.id)) return;
-  filled.add(reg.id); store.save(); draw(); updateInfo();
+  filled.add(reg.id); store.save(); draw(); updateInfo(); syncZones();
   if (dayDone(sel)){
+    earned.add(sel); store.save(); syncZones();
     setTimeout(() => { showGift(sel); buildPalette(); buildGiftList(); updateStatus(); }, 350);
   }
 });
@@ -369,12 +384,89 @@ document.getElementById('hint').onclick = () => {
   if (!sel) return toast('Choisis d\'abord une couleur 🎨');
   if (dayDone(sel)) return toast('Cette couleur est déjà terminée');
   flash = { day: sel, t0: performance.now() }; draw();
-  kisses++; store.save(); updateKisses();
+  if (VIEW) return toast('Mode suivi : lecture seule');
+  if (PREVIEW) return toast('Aperçu : indice non compté');
+  kisses++; pending++; store.save(); updateKisses(); syncKisses();
   toast(`Indice payé : 1 bisou 💋 · tu m'en dois ${kisses}`);
 };
+// online kiss counter (Abacus, no account): adds up across days and devices until the 24th, never resets
+const KISS_API = 'https://abacus.jasoncameron.dev', KISS_NS = 'dd26-d2f4686140', KISS_PATH = KISS_NS + '/bisous';
+async function kissCall(verb){
+  const r = await fetch(`${KISS_API}/${verb}/${KISS_PATH}`, { cache:'no-store' });
+  if (r.status === 404) return 0;
+  if (!r.ok) throw new Error(r.status);
+  return (await r.json()).value;
+}
+// online painting progress: one bit per zone, 50 zones per counter, merged as a union (a painted zone is never lost)
+const DAYS_ADMIN = 'e6a5ffa0-82eb-48ec-af18-cff5dbd8b4f5';
+const ZONE_KEYS = [
+  ['zones0', '54fce316-c7ea-47ee-99db-8876e7b132ca'],
+  ['zones1', '114a5dc7-e0bf-4efa-9858-8cdfdda1c9e0'],
+  ['zones2', '57b87285-5fbe-4646-a559-88fa0b305ad0'],
+  ['zones3', '9d3025e7-9eb2-46ef-a8fc-84d95bbf0b40']
+];
+async function zonesPull(){
+  const vals = await Promise.all(ZONE_KEYS.map(([k]) =>
+    fetch(`${KISS_API}/get/${KISS_NS}/${k}`, { cache:'no-store' }).then(r => r.status === 404 ? { value:0 } : r.ok ? r.json() : Promise.reject(r.status))));
+  const set = new Set();
+  vals.forEach((v, c) => { const b = BigInt(v.value || 0); for (let i = 0; i < 50; i++) if ((b >> BigInt(i)) & 1n) set.add(c*50 + i); });
+  return set;
+}
+function chunkOf(set, c){ let b = 0n; for (const id of set) if (Math.floor(id/50) === c) b |= 1n << BigInt(id % 50); return b; }
+let zBusy = false, zAgain = false;
+async function syncZones(){
+  if (PREVIEW) return;
+  if (zBusy){ zAgain = true; return; }
+  zBusy = true;
+  try{
+    do {
+      zAgain = false;
+      const remote = await zonesPull();
+      const before = filled.size;
+      if (VIEW) filled = remote; else remote.forEach(id => filled.add(id));
+      autoFill();
+      if (filled.size !== before){ store.save(); refreshAll(); }
+      if (!VIEW) await Promise.all(ZONE_KEYS.map(([k, adm], c) => {
+        const v = chunkOf(filled, c);
+        if (v === chunkOf(remote, c)) return null;
+        return fetch(`${KISS_API}/set/${KISS_NS}/${k}?value=${v}`, { method:'POST', headers:{ Authorization:'Bearer ' + adm } });
+      }));
+      // days mask: bits 0-23 = painted himself, bits 24-47 = missed but opened
+      const rd = await fetch(`${KISS_API}/get/${KISS_NS}/days0`, { cache:'no-store' });
+      const dval = rd.status === 404 ? 0n : BigInt((await rd.json()).value || 0);
+      const remE = new Set(), remR = new Set();
+      for (let d = 1; d <= N; d++){ if ((dval >> BigInt(d-1)) & 1n) remE.add(d); if ((dval >> BigInt(d+23)) & 1n) remR.add(d); }
+      if (VIEW){ earned = remE; revealed = remR; } else { remE.forEach(d => earned.add(d)); remR.forEach(d => revealed.add(d)); }
+      let mine = 0n; earned.forEach(d => mine |= 1n << BigInt(d-1)); revealed.forEach(d => mine |= 1n << BigInt(d+23));
+      if (!VIEW && mine !== dval) await fetch(`${KISS_API}/set/${KISS_NS}/days0?value=${mine}`, { method:'POST', headers:{ Authorization:'Bearer ' + DAYS_ADMIN } });
+      store.save(); buildGiftList();
+    } while (zAgain);
+  }catch(e){ /* offline: local progress is kept and merged next time */ }
+  zBusy = false;
+}
+// past days fill themselves in: once a new colour unlocks, every earlier colour is completed automatically
+function autoFill(){
+  if (PREVIEW) return false;
+  const td = todayDay(); let added = false;
+  for (const r of regs) if (r.day < td && !filled.has(r.id)){ filled.add(r.id); added = true; }
+  if (added) store.save();
+  return added;
+}
+function refreshAll(){ draw(); buildPalette(); buildGiftList(); updateStatus(); updateInfo(); }
+
+let syncing = false;
+async function syncKisses(){
+  if (syncing) return; syncing = true;
+  try{
+    if (!PREVIEW && !VIEW) while (pending > 0){ const v = await kissCall('hit'); pending--; kisses = Math.max(kisses, v); store.save(); }
+    const v = await kissCall('get');
+    kisses = (PREVIEW || VIEW) ? v : Math.max(kisses, v); store.save();
+  }catch(e){ /* offline: pending hints are kept and sent next time */ }
+  syncing = false; updateKisses();
+}
 function updateKisses(){
   document.getElementById('kiss').innerHTML =
-    `Compteur de bisous 💋<br><b>${kisses}</b> indice${kisses>1?'s':''} utilisé${kisses>1?'s':''} = <b>${kisses}</b> bisou${kisses>1?'s':''} à donner`;
+    ((PREVIEW || VIEW) ? `<small>(compteur en ligne)</small><br>` : '') + `Compteur de bisous 💋<br><b>${kisses}</b> indice${kisses>1?'s':''} utilisé${kisses>1?'s':''} = <b>${kisses}</b> bisou${kisses>1?'s':''} à donner`;
 }
 let zoom = 1;
 function setZoom(z){
@@ -436,18 +528,21 @@ let tt;
 function toast(m){ const t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2200); }
 
 function init(){
+  // first load after this update: every day already complete on his phone was painted by him
+  if (firstRun && !PREVIEW && !VIEW){ for (let d = 1; d <= N; d++) if (dayDone(d)) earned.add(d); store.save(); }
+  autoFill();
   const td = todayDay();
   if (td && !PREVIEW){
     // pre-select the earliest unlocked colour not finished yet
     for (let d = 1; d <= td; d++) if (!dayDone(d)){ sel = d; break; }
   }
   if (PREVIEW) sel = 1;
-  buildPalette(); updateInfo(); updateStatus(); buildGiftList(); updateKisses();
+  buildPalette(); updateInfo(); updateStatus(); buildGiftList(); updateKisses(); syncKisses(); syncZones();
   document.fonts && document.fonts.ready.then(draw);
   setInterval(() => {
     const before = todayDay(); Z = swiss();
-    if (todayDay() !== before){ buildPalette(); buildGiftList(); draw(); if (!sel) { sel = todayDay(); buildPalette(); updateInfo(); } }
-    updateStatus();
+    if (todayDay() !== before){ autoFill(); syncZones(); buildPalette(); buildGiftList(); draw(); if (!sel) { sel = todayDay(); buildPalette(); updateInfo(); } }
+    updateStatus(); syncKisses(); syncZones();
   }, 30000);
   draw();
 }
