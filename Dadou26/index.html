@@ -102,6 +102,11 @@ header p{margin:0 auto;max-width:560px;color:var(--soft)}
 .coupon .bp{letter-spacing:.3em;font-weight:800;font-size:.75rem;color:var(--accent)}
 .coupon .sig{font-family:Caveat,cursive;font-size:1.35rem;color:var(--accent2);margin-top:8px}
 .coupon .meta{display:flex;justify-content:space-between;font-size:.78rem;color:var(--soft);margin-top:10px;border-top:1px dashed var(--line);padding-top:8px}
+.card .note{font-size:.8rem;color:var(--soft);margin-top:6px}
+.art{margin:12px 0 4px}
+.art svg{width:100%;height:auto;display:block;border-radius:12px}
+.ask{margin-top:14px}
+.answer{font-family:Caveat,cursive;font-size:1.6rem;color:var(--accent2);margin:6px 0 0;animation:pop .45s cubic-bezier(.2,1.4,.4,1)}
 .clue{margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--bg);border:1px solid var(--line);font-weight:700}
 .hearts{position:fixed;inset:0;pointer-events:none;z-index:25;overflow:hidden}
 .hearts span{position:absolute;bottom:-40px;font-size:24px;animation:rise linear forwards}
@@ -309,7 +314,7 @@ function buildGiftList(){
   for (let d = 1; d <= N; d++){
     if (!dayDone(d)) continue; any = true;
     const li = document.createElement('li'), b = document.createElement('button');
-    b.innerHTML = `<span class="d">${d} déc</span><span>${esc(GIFTS[d-1].title)}</span>`;
+    b.innerHTML = `<span class="d">${d} déc</span><span>${esc(GIFTS[d-1].list || GIFTS[d-1].title)}</span>`;
     b.onclick = () => showGift(d);
     li.appendChild(b); ul.appendChild(li);
   }
@@ -383,17 +388,25 @@ document.getElementById('zout').onclick = () => setZoom(zoom / 1.5);
 const modal = document.getElementById('modal'), card = document.getElementById('card');
 function showGift(d){
   const g = GIFTS[d-1];
+  // optional fields: header (coupon top line), note (small print), svg (drawing), ask + answer (button that reveals a line)
+  const text = g.text ? `<p>${esc(g.text)}</p>` : '';
+  const art = g.svg ? `<div class="art">${g.svg}</div>` : '';
+  const note = g.note ? `<p class="note">${esc(g.note)}</p>` : '';
+  const header = g.header === undefined ? 'BON POUR' : g.header;
   const body = g.type === 'bon'
-    ? `<div class="coupon"><div class="bp">BON POUR</div><h3>${esc(g.title)}</h3><p>${esc(g.text)}</p>
+    ? `<div class="coupon">${header ? `<div class="bp">${esc(header)}</div>` : ''}<h3>${esc(g.title)}</h3>${text}${art}${note}
          <div class="meta"><span>N° ${String(d).padStart(2,'0')} / 24</span><span>Valable : sans limite</span></div></div>`
-    : `<h3>${esc(g.title)}</h3><p>${esc(g.text)}</p>${g.clue ? `<div class="clue">🔎 Indice : ${esc(g.clue)}</div>` : ''}`;
+    : `<h3>${esc(g.title)}</h3>${text}${art}${note}${g.clue ? `<div class="clue">🔎 Indice : ${esc(g.clue)}</div>` : ''}`;
+  const ask = g.ask ? `<div class="ask"><button class="btn" id="ask">${esc(g.ask)}</button><p class="answer" id="ans" hidden>${esc(g.answer || '')}</p></div>` : '';
   card.innerHTML = `<div class="swatch" style="background:${C.palette[d-1]}"></div>
-    <div class="day">${d} décembre</div>${body}
+    <div class="day">${d} décembre</div>${body}${ask}
     ${d === 24 && all24() ? '<div class="reveal"><button class="btn" id="ph">Voir la vraie photo</button></div>' : ''}
     <button class="btn primary close" id="cl">Fermer</button>`;
   modal.classList.add('on'); hearts();
   document.getElementById('cl').onclick = () => modal.classList.remove('on');
   const ph = document.getElementById('ph'); if (ph) ph.onclick = showPhoto;
+  const ab = document.getElementById('ask');
+  if (ab) ab.onclick = () => { ab.hidden = true; document.getElementById('ans').hidden = false; };
 }
 function showPhoto(){
   card.innerHTML = `<img src="photo.jpg" alt="Notre photo" style="width:100%;border-radius:12px;display:block">
