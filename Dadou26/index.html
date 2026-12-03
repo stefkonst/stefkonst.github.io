@@ -74,7 +74,10 @@ header p{margin:0 auto;max-width:560px;color:var(--soft)}
 .gifts li button{width:100%;text-align:left;font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);
   border-radius:10px;padding:8px 12px;cursor:pointer;display:flex;gap:10px;align-items:center}
 .gifts li button:hover{border-color:var(--accent)}
-.gifts .d{font-family:Fraunces,serif;font-weight:700;color:var(--accent);min-width:2.2em}
+.gifts li button.todo{border-style:dashed;color:var(--soft)}
+.gifts li button.locked{color:var(--soft);opacity:.7;cursor:default}
+.gifts li button.locked:hover{border-color:var(--line)}
+.gifts .d{font-family:Fraunces,serif;font-weight:700;color:var(--accent);min-width:3.4em;white-space:nowrap}
 .empty{color:var(--soft);font-size:.92rem}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(120px);background:var(--ink);color:var(--bg);
   padding:10px 18px;border-radius:999px;font-weight:700;transition:transform .25s,opacity .25s;opacity:0;z-index:30;max-width:calc(100vw - 32px);text-align:center}
@@ -309,21 +312,21 @@ function updateStatus(){
   else el.textContent = `${done} / 24 cadeaux ouverts · couleur du jour : n°${td}` + (td < 24 ? ` · prochaine dans ${untilMidnight()}` : '');
 }
 function buildGiftList(){
+  // every day reached so far: opened -> gift name, not painted yet -> "à peindre", then the next locked day
   const ul = document.getElementById('glist'); ul.innerHTML = '';
-  let any = false;
-  for (let d = 1; d <= N; d++){
-    if (!dayDone(d)) continue; any = true;
+  const td = todayDay();
+  const row = (d, label, cls, onclick) => {
     const li = document.createElement('li'), b = document.createElement('button');
-    b.innerHTML = `<span class="d">${d} déc</span><span>${esc(GIFTS[d-1].list || GIFTS[d-1].title)}</span>`;
-    b.onclick = () => showGift(d);
+    b.className = cls; b.innerHTML = `<span class="d">${d}</span><span>${label}</span>`;
+    if (onclick) b.onclick = onclick; else b.disabled = true;
     li.appendChild(b); ul.appendChild(li);
+  };
+  for (let d = 1; d <= td; d++){
+    if (dayDone(d)) row(`${d} déc`, esc(GIFTS[d-1].list || GIFTS[d-1].title), '', () => showGift(d));
+    else row(`${d} déc`, '🎨 à peindre : couleur n°' + d, 'todo', () => { sel = d; buildPalette(); updateInfo(); });
   }
-  if (all24()){
-    const li = document.createElement('li'), b = document.createElement('button');
-    b.innerHTML = `<span class="d">★</span><span>Voir la vraie photo</span>`;
-    b.onclick = showPhoto; li.appendChild(b); ul.appendChild(li);
-  }
-  if (!any) ul.innerHTML = '<li class="empty">Ils apparaîtront ici au fur et à mesure.</li>';
+  if (td < N) row(`${td+1} déc`, '🔒 ' + (td === 0 ? 'premier cadeau' : 'prochain cadeau'), 'locked', null);
+  if (all24()) row('★', 'Voir la vraie photo', '', showPhoto);
 }
 const all24 = () => Array.from({length:N}, (_, i) => i+1).every(dayDone);
 function esc(s){ return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
@@ -370,9 +373,8 @@ document.getElementById('hint').onclick = () => {
   toast(`Indice payé : 1 bisou 💋 · tu m'en dois ${kisses}`);
 };
 function updateKisses(){
-  document.getElementById('kiss').innerHTML = kisses
-    ? `Chaque indice se paie en bisou 💋<br><b>${kisses} bisou${kisses>1?'s':''}</b> à me donner`
-    : `Chaque indice se paie en bisou 💋`;
+  document.getElementById('kiss').innerHTML =
+    `Compteur de bisous 💋<br><b>${kisses}</b> indice${kisses>1?'s':''} utilisé${kisses>1?'s':''} = <b>${kisses}</b> bisou${kisses>1?'s':''} à donner`;
 }
 let zoom = 1;
 function setZoom(z){
@@ -444,7 +446,7 @@ function init(){
   document.fonts && document.fonts.ready.then(draw);
   setInterval(() => {
     const before = todayDay(); Z = swiss();
-    if (todayDay() !== before){ buildPalette(); draw(); if (!sel) { sel = todayDay(); buildPalette(); updateInfo(); } }
+    if (todayDay() !== before){ buildPalette(); buildGiftList(); draw(); if (!sel) { sel = todayDay(); buildPalette(); updateInfo(); } }
     updateStatus();
   }, 30000);
   draw();
