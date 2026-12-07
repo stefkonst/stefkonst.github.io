@@ -112,9 +112,10 @@ header p{margin:0 auto;max-width:560px;color:var(--soft)}
 .ask{margin-top:14px}
 .widget{margin:12px 0 4px}
 .tea svg{width:100%;max-width:330px;display:block;margin:0 auto}
-.tea .pot{transform-box:view-box;transform-origin:95px 152px;transition:transform .7s ease,opacity .5s}
-.tea.pouring .pot{transform:rotate(35deg)}
-.tea.grown .pot{opacity:0}
+.tea .teapot{transform-box:view-box;transform-origin:95px 152px;transition:transform .7s ease,opacity .5s;cursor:pointer;animation:wobble 2.4s ease-in-out infinite}
+.tea.pouring .teapot{transform:rotate(35deg);animation:none}
+.tea.grown .teapot{opacity:0}
+@keyframes wobble{0%,70%,100%{transform:rotate(0)}78%{transform:rotate(-6deg)}86%{transform:rotate(5deg)}94%{transform:rotate(-2deg)}}
 .tea .stream{stroke-dasharray:120;stroke-dashoffset:120;opacity:0}
 .tea.pouring .stream{animation:pour 2.4s .7s forwards}
 @keyframes pour{0%{opacity:1;stroke-dashoffset:120}25%{opacity:1;stroke-dashoffset:0}85%{opacity:1;stroke-dashoffset:0}100%{opacity:0;stroke-dashoffset:-120}}
@@ -539,7 +540,7 @@ WIDGETS.tea = (el, g) => {
         </g>
         ${nuts}
       </g>
-      <g class="pot" id="pot">
+      <g class="teapot" id="pot" role="button" aria-label="Théière">
         <path d="M122 146 C 134 140 142 132 152 122" stroke="#3f6f8f" stroke-width="7" fill="none" stroke-linecap="round"/>
         <path d="M62 140 C 44 140 44 166 64 166" stroke="#3f6f8f" stroke-width="6" fill="none"/>
         <ellipse cx="95" cy="152" rx="36" ry="28" fill="#5b8db0"/>
@@ -552,12 +553,12 @@ WIDGETS.tea = (el, g) => {
       <rect class="liq" x="112" y="222" width="76" height="62" fill="#c27a33" clip-path="url(#mugclip)"/>
       <rect x="112" y="222" width="76" height="62" rx="9" fill="none" stroke="#d8c7b0" stroke-width="3"/>
     </svg>
-    <button class="btn primary" id="pour">${esc(g.button || 'Verser le thé')}</button>
     <div class="bubble" id="bub" hidden>${esc(g.treeText || '')}</div>
   </div>`;
   const box = el.querySelector('.tea');
-  el.querySelector('#pour').onclick = e => {
-    e.target.hidden = true; box.classList.add('pouring');
+  el.querySelector('#pot').onclick = () => {
+    if (box.classList.contains('pouring')) return;
+    box.classList.add('pouring');
     setTimeout(() => box.classList.add('grown'), 3300);
     setTimeout(() => { const pot = el.querySelector('#pot'); if (pot) pot.remove(); }, 3900);
   };
