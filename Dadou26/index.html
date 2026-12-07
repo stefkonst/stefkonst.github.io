@@ -167,6 +167,7 @@ footer{text-align:center;color:var(--soft);margin-top:30px;font-family:Caveat,cu
           <button class="btn" id="zout" aria-label="Dézoomer">−</button>
           <button class="btn" id="zin" aria-label="Zoomer">+</button>
         </div>
+        <button class="btn" id="reset" hidden>↺ Réinitialiser l'aperçu</button>
         <button class="btn" id="hint">✨ Où sont mes cases ? <small>(1 💋)</small></button>
       </div>
     </section>
@@ -699,7 +700,14 @@ function hearts(){
 let tt;
 function toast(m){ const t = document.getElementById('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2200); }
 
+function initReset(){
+  const b = document.getElementById('reset');
+  if (!PREVIEW) return;
+  b.hidden = false;
+  b.onclick = () => { try{ localStorage.removeItem(KEY); }catch(e){} location.reload(); };
+}
 function init(){
+  initReset();
   // first load after this update: every day already complete on his phone was painted by him
   if (firstRun && !PREVIEW && !VIEW){ for (let d = 1; d <= N; d++) if (dayDone(d)) earned.add(d); store.save(); }
   autoFill();
