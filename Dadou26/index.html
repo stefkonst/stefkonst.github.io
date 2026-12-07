@@ -6,7 +6,7 @@
 <title>Dadou26</title>
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Nunito:wght@400;600;800&family=Caveat:wght@600&family=Reenie+Beanie&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Nunito:wght@400;600;800&family=Caveat:wght@600&family=Reenie+Beanie&family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
 :root{
   --bg:#fbf3ea; --ink:#3a1f1a; --soft:#8a6a5e; --card:#fffaf4; --line:#ead8c6;
@@ -110,6 +110,30 @@ header p{margin:0 auto;max-width:560px;color:var(--soft)}
 .art{margin:12px 0 4px}
 .art svg{width:100%;height:auto;display:block;border-radius:12px}
 .ask{margin-top:14px}
+.widget{margin:12px 0 4px}
+.tea svg{width:100%;max-width:330px;display:block;margin:0 auto}
+.tea .pot{transform-box:view-box;transform-origin:95px 152px;transition:transform .7s ease,opacity .5s}
+.tea.pouring .pot{transform:rotate(35deg)}
+.tea.grown .pot{opacity:0}
+.tea .stream{stroke-dasharray:120;stroke-dashoffset:120;opacity:0}
+.tea.pouring .stream{animation:pour 2.4s .7s forwards}
+@keyframes pour{0%{opacity:1;stroke-dashoffset:120}25%{opacity:1;stroke-dashoffset:0}85%{opacity:1;stroke-dashoffset:0}100%{opacity:0;stroke-dashoffset:-120}}
+.tea .liq{transform-box:fill-box;transform-origin:50% 100%;transform:scaleY(0);transition:transform 2s 1.1s ease-in}
+.tea.pouring .liq{transform:scaleY(.82)}
+.tea .tree{transform-box:fill-box;transform-origin:50% 100%;transform:scale(0);transition:transform 1.4s cubic-bezier(.2,1.3,.4,1)}
+.tea.grown .tree{transform:scale(1);cursor:pointer}
+.tea .btn{margin-top:8px}
+.bubble{display:inline-block;margin-top:6px;background:var(--bg);border:2px solid var(--line);border-radius:16px;padding:4px 16px;
+  font-family:Caveat,cursive;font-size:1.6rem;color:var(--accent2);animation:pop .45s cubic-bezier(.2,1.4,.4,1)}
+.gb{position:relative;border-radius:10px;overflow:hidden;border:4px solid #26301c;background:#26301c}
+.gb canvas{display:block;width:100%;height:auto;image-rendering:pixelated;touch-action:none;cursor:grab}
+.gbbar{background:#26301c;color:#f6f2d8;font-family:"Press Start 2P",monospace;font-size:9px;padding:7px 8px 5px;text-align:left}
+.dlg{position:absolute;left:6px;right:6px;bottom:30px;background:#f8f8f0;border:4px double #303848;border-radius:6px;
+  font-family:"Press Start 2P",monospace;font-size:9.5px;line-height:1.75;color:#303848;padding:9px 24px 9px 11px;text-align:left;cursor:pointer}
+.dlg p{margin:0;min-height:3.4em}
+.dlg .nx{position:absolute;right:8px;bottom:6px;font-size:10px;animation:blink 1s steps(2) infinite}
+.dlg.last .nx{display:none}
+@keyframes blink{50%{opacity:0}}
 .answer{font-family:Caveat,cursive;font-size:1.6rem;color:var(--accent2);margin:6px 0 0;animation:pop .45s cubic-bezier(.2,1.4,.4,1)}
 .clue{margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--bg);border:1px solid var(--line);font-weight:700}
 .hearts{position:fixed;inset:0;pointer-events:none;z-index:25;overflow:hidden}
@@ -480,11 +504,158 @@ document.getElementById('zout').onclick = () => setZoom(zoom / 1.5);
 
 // --- gift popup
 const modal = document.getElementById('modal'), card = document.getElementById('card');
+// --- interactive gifts (texts come from the gift data)
+const WIDGETS = {};
+
+WIDGETS.tea = (el, g) => {
+  // pistachio clusters: rosy husks + a few split shells showing the green nut
+  const C = [[78,104],[112,80],[150,70],[190,82],[224,106],[100,134],[150,112],[200,136],[60,128],[242,132]];
+  let nuts = '';
+  C.forEach(([cx, cy], i) => {
+    for (let k = 0; k < 7; k++){
+      const a = k * 0.9 + i, r = 3 + (k % 3) * 3.2;
+      const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r * 0.8 + k * 1.3;
+      if (k % 3 === 1) nuts += `<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="4.2" ry="5.6" fill="#eadbb8" stroke="#b89c6a" stroke-width=".8"/><ellipse cx="${x.toFixed(1)}" cy="${(y+.6).toFixed(1)}" rx="1.9" ry="3.6" fill="#7fb241"/>`;
+      else nuts += `<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="4" ry="5.4" fill="${k % 2 ? '#d8687c' : '#e9919a'}" stroke="#a9475a" stroke-width=".7"/>`;
+    }
+  });
+  el.innerHTML = `<div class="tea">
+    <svg viewBox="0 0 300 300" aria-label="Thé">
+      <defs><clipPath id="mugclip"><rect x="112" y="222" width="76" height="62" rx="9"/></clipPath></defs>
+      <g class="tree" id="tree" role="button" aria-label="Arbre">
+        <path d="M150 224 C 148 196 144 176 128 156 M150 224 C 153 196 158 176 176 154 M146 186 C 130 174 108 168 92 150 M154 184 C 172 172 194 168 210 152"
+              stroke="#7a5230" stroke-width="8" fill="none" stroke-linecap="round"/>
+        <g>
+          <circle cx="86" cy="112" r="44" fill="#5f8c36"/><circle cx="214" cy="112" r="44" fill="#5f8c36"/>
+          <circle cx="150" cy="84" r="52" fill="#76a644"/><circle cx="118" cy="128" r="38" fill="#6c9b3e"/>
+          <circle cx="184" cy="130" r="38" fill="#6c9b3e"/><circle cx="58" cy="132" r="26" fill="#76a644"/><circle cx="244" cy="132" r="26" fill="#76a644"/>
+        </g>
+        ${nuts}
+      </g>
+      <g class="pot" id="pot">
+        <path d="M122 146 C 134 140 142 132 152 122" stroke="#3f6f8f" stroke-width="7" fill="none" stroke-linecap="round"/>
+        <path d="M62 140 C 44 140 44 166 64 166" stroke="#3f6f8f" stroke-width="6" fill="none"/>
+        <ellipse cx="95" cy="152" rx="36" ry="28" fill="#5b8db0"/>
+        <rect x="80" y="118" width="30" height="8" rx="4" fill="#3f6f8f"/><circle cx="95" cy="114" r="5" fill="#3f6f8f"/>
+        <path d="M70 150 q25 10 50 0" stroke="#e9f1f7" stroke-width="3" fill="none" opacity=".7"/>
+      </g>
+      <path class="stream" d="M153 164 C 157 186 151 206 150 232" stroke="#b86a24" stroke-width="5" fill="none" stroke-linecap="round"/>
+      <path d="M188 238 C 212 238 212 268 188 268" stroke="#e7d9c6" stroke-width="8" fill="none"/>
+      <rect x="112" y="222" width="76" height="62" rx="9" fill="#fbf6ee"/>
+      <rect class="liq" x="112" y="222" width="76" height="62" fill="#c27a33" clip-path="url(#mugclip)"/>
+      <rect x="112" y="222" width="76" height="62" rx="9" fill="none" stroke="#d8c7b0" stroke-width="3"/>
+    </svg>
+    <button class="btn primary" id="pour">${esc(g.button || 'Verser le thé')}</button>
+    <div class="bubble" id="bub" hidden>${esc(g.treeText || '')}</div>
+  </div>`;
+  const box = el.querySelector('.tea');
+  el.querySelector('#pour').onclick = e => {
+    e.target.hidden = true; box.classList.add('pouring');
+    setTimeout(() => box.classList.add('grown'), 3300);
+    setTimeout(() => { const pot = el.querySelector('#pot'); if (pot) pot.remove(); }, 3900);
+  };
+  el.querySelector('#tree').onclick = () => { if (box.classList.contains('grown')) el.querySelector('#bub').hidden = false; };
+};
+
+WIDGETS.chickens = (el, g) => {
+  const W = 192, H = 144, n = g.n || 7;
+  el.innerHTML = `<div class="gb"><canvas width="${W}" height="${H}"></canvas>
+    <div class="gbbar"><span id="hc"></span></div>
+    <div class="dlg" hidden><p></p><span class="nx">▼</span></div></div>`;
+  const cv = el.querySelector('canvas'), x = cv.getContext('2d');
+  const hc = el.querySelector('#hc'), dlg = el.querySelector('.dlg'), dp = dlg.querySelector('p');
+  const COOP = { x: 140, y: 8, w: 46, h: 44 }, DOOR = { x: 136, y: 6, w: 56, h: 54 };
+  const SPR = {
+    hen: ["....rr......","...rrr......","...wwww.....","..wwwkwy....","..wwwwwyy...","w.wwwwwr....","ww.wwwww....","wwwwwwwwww..","wwwwwwwwgw..",".wwwwwwwgg..","..wwgggg....","...y..y....."],
+    lady:["....ggggg....","...ggggggg...","..ggsssssgg..","..gkkskkksg..","..ssssssssg..","...ssmmsss...","....sssss....","...ppwwwpp...","..ppppwpppp..",".sppppppppps.",".spppppppppsc","..ppppppppp.c","..ppppppppp.c","..ppppppppp.c","..ppppppppp.c","..ppppppppp.c","...bb...bb..c"],
+  };
+  const PAL = { r:'#e0453a', w:'#fbfbf4', k:'#202020', y:'#f2b632', g:'#c9c9be', s:'#f1c9a5', m:'#b5524a', p:'#8a5aa8', b:'#5a3a2a', c:'#8b5a2b' };
+  function sprite(rows, px, py, flip, z = 1){
+    const w = rows[0].length;
+    const at = (cb) => rows.forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== '.') cb(flip ? w - 1 - i : i, j, ch); }));
+    x.fillStyle = '#26301c';
+    at((i, j) => { x.fillRect(px+(i-1)*z, py+j*z, z, z); x.fillRect(px+(i+1)*z, py+j*z, z, z); x.fillRect(px+i*z, py+(j-1)*z, z, z); x.fillRect(px+i*z, py+(j+1)*z, z, z); });
+    at((i, j, ch) => { x.fillStyle = PAL[ch]; x.fillRect(px+i*z, py+j*z, z, z); });
+  }
+  // field
+  const bg = document.createElement('canvas'); bg.width = W; bg.height = H;
+  const b = bg.getContext('2d');
+  for (let ty = 0; ty < H; ty += 8) for (let tx = 0; tx < W; tx += 8){
+    b.fillStyle = ((tx + ty) / 8) % 2 ? '#8ccf63' : '#94d66b'; b.fillRect(tx, ty, 8, 8);
+    if ((tx * 7 + ty * 13) % 5 === 0){ b.fillStyle = '#5fa242'; b.fillRect(tx+2, ty+4, 1, 2); b.fillRect(tx+4, ty+3, 1, 3); b.fillRect(tx+6, ty+4, 1, 2); }
+  }
+  b.fillStyle = '#e7cf93'; b.fillRect(0, 112, W, 12); b.fillStyle = '#cdb276'; b.fillRect(0, 112, W, 1); b.fillRect(0, 123, W, 1);
+  for (let fx = 0; fx < 128; fx += 10){ b.fillStyle = '#a0703c'; b.fillRect(fx+3, 2, 3, 10); }
+  b.fillStyle = '#c08a4c'; b.fillRect(0, 4, 128, 2); b.fillRect(0, 9, 128, 2);
+  // henhouse
+  const c = COOP;
+  b.fillStyle = '#26301c'; b.fillRect(c.x-1, c.y+13, c.w+2, c.h-12);
+  b.fillStyle = '#b77a43'; b.fillRect(c.x, c.y+14, c.w, c.h-14);
+  b.fillStyle = '#9a6233'; for (let yy = c.y+18; yy < c.y+c.h; yy += 5) b.fillRect(c.x, yy, c.w, 1);
+  for (let i = 0; i < 16; i++){ b.fillStyle = '#26301c'; b.fillRect(c.x-3+i, c.y+14-i, c.w+6-2*i, 1); b.fillStyle = i % 3 ? '#d24a3c' : '#b33a30'; b.fillRect(c.x-2+i, c.y+14-i, c.w+4-2*i, 1); }
+  b.fillStyle = '#3a2416'; b.fillRect(c.x+16, c.y+28, 14, 16); b.fillStyle = '#e9c560'; b.fillRect(c.x+17, c.y+41, 12, 3);
+  b.fillStyle = '#26301c'; b.fillRect(c.x+19, c.y+20, 8, 1);
+  // chickens
+  const rnd = (a, z) => a + Math.random() * (z - a);
+  const hens = Array.from({ length: n }, () => ({ x: rnd(10, 120), y: rnd(22, 128), tx: 0, ty: 0, t: 0, home: false, flip: Math.random() < .5 }));
+  hens.forEach(h => { h.tx = h.x; h.ty = h.y; });
+  let home = 0, drag = null, lady = null, line = -1, typing = null, done = false;
+  const inDoor = (p) => p.x > DOOR.x && p.x < DOOR.x + DOOR.w && p.y > DOOR.y && p.y < DOOR.y + DOOR.h;
+  const pos = (e) => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; };
+  hc.textContent = `Poules au poulailler : 0 / ${n}`;
+  cv.addEventListener('pointerdown', e => {
+    const p = pos(e);
+    let best = null, bd = 13;
+    hens.forEach(h => { if (h.home) return; const d = Math.hypot(h.x - p.x, h.y - 5 - p.y); if (d < bd){ bd = d; best = h; } });
+    if (best){ drag = best; cv.setPointerCapture(e.pointerId); }
+  });
+  cv.addEventListener('pointermove', e => { if (!drag) return; const p = pos(e); drag.x = p.x; drag.y = p.y + 5; });
+  const drop = () => {
+    if (!drag) return;
+    if (inDoor(drag)){ drag.home = true; home++; hc.textContent = `Poules au poulailler : ${home} / ${n}`;
+      if (home === n) setTimeout(() => { lady = { x: -30, y: 58 }; }, 700); }
+    else { drag.tx = drag.x; drag.ty = drag.y; }
+    drag = null;
+  };
+  cv.addEventListener('pointerup', drop); cv.addEventListener('pointercancel', drop);
+  function say(i){
+    line = i; const txt = (g.lines || [])[i] || ''; let k = 0;
+    dlg.hidden = false; dlg.classList.toggle('last', i === (g.lines || []).length - 1); dp.textContent = '';
+    clearInterval(typing); typing = setInterval(() => { dp.textContent = txt.slice(0, ++k); if (k >= txt.length) clearInterval(typing); }, 35);
+  }
+  dlg.addEventListener('click', () => {
+    const txt = (g.lines || [])[line] || '';
+    if (dp.textContent.length < txt.length){ clearInterval(typing); dp.textContent = txt; return; }
+    if (line < (g.lines || []).length - 1) say(line + 1);
+  });
+  function frame(){
+    if (!el.isConnected) return;
+    x.drawImage(bg, 0, 0);
+    const t = performance.now() / 1000;
+    hens.forEach(h => {
+      if (h.home || h === drag) return;
+      if (Math.hypot(h.tx - h.x, h.ty - h.y) < 1 || Math.random() < .004){ h.tx = rnd(8, 128); h.ty = rnd(22, 130); }
+      const dx = h.tx - h.x, dy = h.ty - h.y, d = Math.hypot(dx, dy) || 1;
+      h.x += dx / d * .35; h.y += dy / d * .35; if (Math.abs(dx) > .5) h.flip = dx < 0;
+    });
+    [...hens.filter(h => !h.home)].sort((a, b) => a.y - b.y).forEach(h => {
+      const bob = h === drag ? 0 : Math.round(Math.sin(t * 8 + h.x) * .6);
+      sprite(SPR.hen, Math.round(h.x - 6), Math.round(h.y - 12 + bob), h.flip);
+    });
+    if (lady){
+      if (lady.x < 66) lady.x += .6; else if (line < 0) say(0);
+      sprite(SPR.lady, Math.round(lady.x), lady.y, false, 2);
+    }
+    requestAnimationFrame(frame);
+  }
+  frame();
+};
+
 function showGift(d){
   const g = GIFTS[d-1];
   // optional fields: header (coupon top line), note (small print), svg (drawing), ask + answer (button that reveals a line)
   const text = g.text ? `<p>${esc(g.text)}</p>` : '';
-  const art = g.svg ? `<div class="art">${g.svg}</div>` : '';
+  const art = (g.svg ? `<div class="art">${g.svg}</div>` : '') + (g.widget ? '<div class="widget" id="wg"></div>' : '');
   const note = g.note ? `<p class="note">${esc(g.note)}</p>` : '';
   const header = g.header === undefined ? 'BON POUR' : g.header;
   const body = g.type === 'bon'
@@ -499,6 +670,7 @@ function showGift(d){
   modal.classList.add('on'); hearts();
   document.getElementById('cl').onclick = () => modal.classList.remove('on');
   const ph = document.getElementById('ph'); if (ph) ph.onclick = showPhoto;
+  if (g.widget && WIDGETS[g.widget]) WIDGETS[g.widget](document.getElementById('wg'), g);
   const ab = document.getElementById('ask');
   if (ab) ab.onclick = () => { ab.hidden = true; document.getElementById('ans').hidden = false; };
 }
