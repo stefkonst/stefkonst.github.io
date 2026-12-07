@@ -136,6 +136,22 @@ header p{margin:0 auto;max-width:560px;color:var(--soft)}
 .dlg .nx{position:absolute;right:8px;bottom:6px;font-size:10px;animation:blink 1s steps(2) infinite}
 .dlg.last .nx{display:none}
 @keyframes blink{50%{opacity:0}}
+.gb.nobar .dlg{bottom:6px}
+.dlg.busy .nx{display:none}
+.scanbar{height:8px;border:2px solid #303848;margin-top:6px;background:#fff}
+.scanbar i{display:block;height:100%;width:0;background:#303848;animation:scan 2.4s steps(12) forwards}
+@keyframes scan{to{width:100%}}
+.menu{position:absolute;right:8px;bottom:78px;background:#f8f8f0;border:4px double #303848;border-radius:6px;padding:4px 6px;display:flex;flex-direction:column}
+.menu[hidden]{display:none}
+.menu button{font:9.5px/1.9 "Press Start 2P",monospace;color:#303848;background:none;border:0;text-align:left;padding:2px 6px;cursor:pointer}
+.gbcard{position:absolute;left:10%;right:10%;top:8px;background:#fffdf4;border:4px double #303848;border-radius:6px;padding:8px 10px;
+  font-family:"Press Start 2P",monospace;font-size:8px;line-height:1.7;color:#303848;text-align:left;display:flex;flex-direction:column;gap:4px;
+  animation:drop .5s cubic-bezier(.2,1.4,.4,1)}
+.gbcard[hidden]{display:none}
+.gbcard b{font-size:9px;color:#b3262f}
+.gbcard .st{color:#e0a020;font-size:12px;font-family:system-ui,sans-serif}
+@keyframes drop{from{transform:translateY(-30px);opacity:0}to{transform:none;opacity:1}}
+.cwrap{margin-top:12px}
 .answer{font-family:Caveat,cursive;font-size:1.6rem;color:var(--accent2);margin:6px 0 0;animation:pop .45s cubic-bezier(.2,1.4,.4,1)}
 .clue{margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--bg);border:1px solid var(--line);font-weight:700}
 .hearts{position:fixed;inset:0;pointer-events:none;z-index:25;overflow:hidden}
@@ -657,6 +673,95 @@ WIDGETS.chickens = (el, g) => {
     requestAnimationFrame(frame);
   }
   frame();
+};
+
+WIDGETS.cinema = (el, g) => {
+  const W = 192, H = 144;
+  el.innerHTML = `<div class="gb nobar"><canvas width="${W}" height="${H}"></canvas>
+    <div class="gbcard" hidden></div>
+    <div class="menu" hidden></div>
+    <div class="dlg" hidden><p></p><div class="scanbar" hidden><i></i></div><span class="nx">▼</span></div></div>
+    <div class="cwrap" hidden></div>`;
+  const cv = el.querySelector('canvas'), x = cv.getContext('2d');
+  const dlg = el.querySelector('.dlg'), dp = dlg.querySelector('p'), bar = dlg.querySelector('.scanbar');
+  const card = el.querySelector('.gbcard'), menu = el.querySelector('.menu'), cwrap = el.querySelector('.cwrap');
+  const PAL = { h:'#3a2418', s:'#f1c9a5', k:'#202020', m:'#b5524a', t:'#2b2b38', j:'#3d5a80', b:'#1c1c1c' };
+  const STEF = ["....hhhhh....","...hhhhhhh...","..hhhhhhhhh..","..hhsssssshh.","..hskssskshh.","..hssssssshh.","..hsssmmsshh.","...sssssss.hh","....sssss..hh","...ttttttt..h","..ttttttttt..",".sttttttttts.",".sttttttttts.","..ttttttttt..","..jjjjjjjjj..","..jjjj.jjjj..","..jjjj.jjjj..","..jjjj.jjjj..","..bbbb.bbbb.."];
+  function sprite(rows, px, py, z){
+    const at = cb => rows.forEach((row, j) => [...row].forEach((ch, i) => { if (ch !== '.') cb(i, j, ch); }));
+    x.fillStyle = '#14101c';
+    at((i, j) => { x.fillRect(px+(i-1)*z, py+j*z, z, z); x.fillRect(px+(i+1)*z, py+j*z, z, z); x.fillRect(px+i*z, py+(j-1)*z, z, z); x.fillRect(px+i*z, py+(j+1)*z, z, z); });
+    at((i, j, ch) => { x.fillStyle = PAL[ch]; x.fillRect(px+i*z, py+j*z, z, z); });
+  }
+  const stars = Array.from({ length: 26 }, (_, i) => [(i * 53) % W, (i * 29) % 34]);
+  function scene(t){
+    x.fillStyle = '#1b1838'; x.fillRect(0, 0, W, H);
+    stars.forEach(([sx, sy], i) => { x.fillStyle = (Math.floor(t * 2 + i) % 5) ? '#c9c4f0' : '#1b1838'; x.fillRect(sx, sy, 1, 1); });
+    x.fillStyle = '#7a2f3a'; x.fillRect(14, 30, 164, 86);                       // facade
+    x.fillStyle = '#6a2832'; for (let yy = 34; yy < 116; yy += 6) for (let xx = 14 + (yy % 12 ? 0 : 6); xx < 178; xx += 12) x.fillRect(xx, yy, 11, 1);
+    x.fillStyle = '#14101c'; x.fillRect(34, 36, 124, 22);                       // marquee
+    x.fillStyle = '#2a2140'; x.fillRect(36, 38, 120, 18);
+    for (let i = 0; i < 31; i++){ const on = (i + Math.floor(t * 4)) % 2;      // chasing bulbs
+      x.fillStyle = on ? '#ffd75e' : '#7a5a20'; x.fillRect(35 + i * 4, 35, 2, 2); x.fillRect(35 + i * 4, 57, 2, 2); }
+    x.fillStyle = '#ffd75e'; x.font = '8px "Press Start 2P"'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText('CINÉMA', 96, 48);
+    [[22, 66], [148, 66]].forEach(([px, py]) => {                               // posters
+      x.fillStyle = '#e8c35a'; x.fillRect(px, py, 22, 30); x.fillStyle = '#d9d2c0'; x.fillRect(px + 2, py + 2, 18, 26);
+      x.fillStyle = '#b33a30'; x.fillRect(px + 2, py + 2, 18, 8); x.fillStyle = '#14101c'; x.fillText('?', px + 11, py + 19); });
+    x.fillStyle = '#e8c35a'; x.fillRect(72, 70, 48, 46); x.fillStyle = '#1d2a3a'; x.fillRect(74, 72, 21, 44); x.fillRect(97, 72, 21, 44);
+    x.fillStyle = '#3c5a78'; x.fillRect(76, 74, 4, 20); x.fillRect(99, 74, 4, 20);
+    x.fillStyle = '#9b9aa6'; x.fillRect(0, 116, W, 28); x.fillStyle = '#86858f';
+    for (let xx = 0; xx < W; xx += 16) x.fillRect(xx, 116, 1, 28); x.fillRect(0, 129, W, 1);
+    x.fillStyle = '#b3262f'; x.fillRect(80, 116, 32, 28);                       // red carpet
+    sprite(STEF, 36, 80, 2);
+  }
+  let typing = null, i = -1, afterType = null;
+  const steps = (g.script || []).map(s => ({ ...s }));
+  function say(txt, done){
+    dlg.hidden = false; bar.hidden = true; dp.textContent = ''; let k = 0;
+    afterType = done || null; dlg.dataset.full = txt;
+    clearInterval(typing); typing = setInterval(() => { dp.textContent = txt.slice(0, ++k); if (k >= txt.length) finishTyping(); }, 32);
+  }
+  function finishTyping(){
+    clearInterval(typing); typing = null; dp.textContent = dlg.dataset.full;
+    const f = afterType; afterType = null; if (f) f();
+  }
+  function next(){
+    i++; const st = steps[i]; card.hidden = !(st && st.card); menu.hidden = true;
+    if (!st) return;
+    if (st.card){
+      card.innerHTML = `<b>${esc(st.card.title)}</b><span class="st">${esc(st.card.stars || '')}</span>${(st.card.lines || []).map(l => `<span>${esc(l)}</span>`).join('')}`;
+      say(st.say || '…'); return;
+    }
+    if (st.scan){
+      dlg.hidden = false; dp.textContent = st.scan; dlg.dataset.full = st.scan; bar.hidden = false; dlg.classList.add('busy');
+      setTimeout(() => { dlg.classList.remove('busy'); next(); }, 2600); return;
+    }
+    if (st.coupon){
+      dlg.hidden = true;
+      cwrap.innerHTML = `<div class="coupon"><div class="bp">BON POUR</div><h3>${esc(st.coupon.title)}</h3><p>${esc(st.coupon.text || '')}</p>
+        <div class="meta"><span>N° 09 / 24</span><span>Valable : sans limite</span></div></div>`;
+      cwrap.hidden = false; return;
+    }
+    say(st.say || '', st.menu ? () => {
+      menu.innerHTML = st.menu.map((m, k) => `<button data-k="${k}">${k ? '&nbsp;' : '▶'} ${esc(m)}</button>`).join('');
+      menu.hidden = false;
+      menu.querySelectorAll('button').forEach(b => {
+        b.onmouseenter = () => menu.querySelectorAll('button').forEach(o => o.innerHTML = (o === b ? '▶ ' : '&nbsp; ') + esc(st.menu[+o.dataset.k]));
+        b.onclick = ev => { ev.stopPropagation(); menu.hidden = true;
+          if (+b.dataset.k === 1 && st.no) steps.splice(i + 1, 0, ...st.no.map(t => ({ say: t })));
+          next(); };
+      });
+    } : null);
+  }
+  dlg.addEventListener('click', () => {
+    if (dlg.classList.contains('busy') || !menu.hidden) return;
+    if (typing){ finishTyping(); return; }
+    next();
+  });
+  function frame(){ if (!el.isConnected) return; scene(performance.now() / 1000); requestAnimationFrame(frame); }
+  frame();
+  (document.fonts ? document.fonts.load('8px "Press Start 2P"') : Promise.resolve()).then(() => setTimeout(next, 400));
 };
 
 function showGift(d){
