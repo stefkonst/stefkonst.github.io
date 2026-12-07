@@ -181,6 +181,7 @@ canvas.tapme{cursor:pointer}
 .fc .front small{font-size:.68rem;opacity:.8;margin-top:6px}
 .fc.up .back{transform:rotateY(180deg)}.fc.up .front{transform:rotateY(360deg)}
 .fc.win .front{background:linear-gradient(160deg,#e2403a,#f2c230 35%,#3cae5c 65%,#2f7ad8);border-color:#fff}
+.fc .front .gui{width:46px;height:46px;margin-bottom:2px;filter:drop-shadow(0 1px 1px rgba(0,0,0,.4))}
 .fc.win .front b{text-shadow:0 2px 0 rgba(0,0,0,.4);font-size:1.4rem}
 .answer{font-family:Caveat,cursive;font-size:1.6rem;color:var(--accent2);margin:6px 0 0;animation:pop .45s cubic-bezier(.2,1.4,.4,1)}
 .clue{margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--bg);border:1px solid var(--line);font-weight:700}
@@ -801,8 +802,17 @@ function pix(x, rows, pal, px, py, z = 1, outline = '#14101c'){
     at((i, j) => { x.fillRect(px+(i-1)*z, py+j*z, z, z); x.fillRect(px+(i+1)*z, py+j*z, z, z); x.fillRect(px+i*z, py+(j-1)*z, z, z); x.fillRect(px+i*z, py+(j+1)*z, z, z); }); }
   at((i, j, ch) => { x.fillStyle = pal[ch]; x.fillRect(px+i*z, py+j*z, z, z); });
 }
+const GUI = `<svg class="gui" viewBox="0 0 60 60" aria-hidden="true">
+  <path d="M30 6 v12" stroke="#c8323a" stroke-width="3"/><path d="M30 18 c-8-8-16-2-10 3 M30 18 c8-8 16-2 10 3" stroke="#c8323a" stroke-width="3" fill="none"/>
+  <path d="M30 22 C 22 30 12 32 6 30 C 12 24 22 22 30 22 Z" fill="#5f9b3c"/><path d="M30 22 C 38 30 48 32 54 30 C 48 24 38 22 30 22 Z" fill="#4f8a32"/>
+  <path d="M30 24 C 26 36 18 44 12 48 C 14 38 22 30 30 24 Z" fill="#6aa844"/><path d="M30 24 C 34 36 42 44 48 48 C 46 38 38 30 30 24 Z" fill="#5f9b3c"/>
+  <circle cx="27" cy="27" r="3.2" fill="#f6f3e8" stroke="#cfc8b0"/><circle cx="33" cy="28" r="3.2" fill="#f6f3e8" stroke="#cfc8b0"/><circle cx="30" cy="32" r="3.2" fill="#f6f3e8" stroke="#cfc8b0"/></svg>`;
 function revealHTML(r, d){
   if (!r) return '';
+  const clue = r.clue ? `<div class="clue">🔎 Indice : ${esc(r.clue)}</div>` : '';
+  return clue ? (r.type === 'bon' ? revealCore(r, d) + clue : revealCore(r, d) + clue) : revealCore(r, d);
+}
+function revealCore(r, d){
   return r.type === 'bon'
     ? `<div class="coupon"><div class="bp">BON POUR</div><h3>${esc(r.title)}</h3><p>${esc(r.text || '')}</p>
        <div class="meta"><span>N° ${String(d).padStart(2,'0')} / 24</span><span>Valable : sans limite</span></div></div>`
@@ -995,6 +1005,7 @@ WIDGETS.frantic = (el, g) => {
     if (c.classList.contains('up') || picks >= cards.length) return;
     const k = cards[picks++];
     c.querySelector('b').textContent = k.name; c.querySelector('small').textContent = k.sub || '';
+    if (k.icon === 'gui') c.querySelector('.front').insertAdjacentHTML('afterbegin', GUI);
     c.classList.add('up', picks === cards.length ? 'win' : 'miss');
     msg.textContent = k.sub || '';
     if (picks === cards.length) setTimeout(() => { const cw = el.querySelector('.cwrap'); cw.innerHTML = revealHTML(g.reveal, g._day); cw.hidden = false; }, 900);
