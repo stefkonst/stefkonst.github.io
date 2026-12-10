@@ -171,6 +171,12 @@ canvas.tapme{cursor:pointer}
 @keyframes flick{from{transform:scale(1,1) rotate(-2deg)}to{transform:scale(.92,1.06) rotate(2deg)}}
 @keyframes glow{from{opacity:.25}to{opacity:.45}}
 .candle[hidden]{display:none}
+.dmsg{min-height:1.4em;font-weight:700;color:var(--accent);margin:6px 0 8px}
+.droom,.lego{border-radius:12px;overflow:hidden;border:3px solid #1b1b26;background:#05060c}
+.droom canvas,.lego canvas{display:block;width:100%;height:auto;touch-action:none;cursor:crosshair}
+.lego canvas{cursor:grab}
+.cguess[hidden]{display:none}
+.cguess p{font-family:Caveat,cursive;font-size:1.45rem;color:var(--accent2);margin:6px 0 8px;line-height:1.2}
 .frantic .hand{display:flex;gap:10px;justify-content:center;margin-top:6px}
 .fc{position:relative;width:84px;aspect-ratio:5/8;border:0;padding:0;background:none;cursor:pointer;perspective:600px}
 .fc span{position:absolute;inset:0;border-radius:10px;backface-visibility:hidden;transition:transform .6s;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(0,0,0,.25)}
@@ -965,6 +971,7 @@ WIDGETS.chess = (el, g) => {
   const GL = { K:'♔', R:'♖', N:'♘', P:'♙', k:'♚', n:'♞', p:'♟' };
   let pos = { ...start }, from = null, solved = false;
   el.innerHTML = `<div class="chess"><div class="board"></div><p class="cmsg"></p>
+    <div class="cguess" hidden><p>${esc(g.guess || '')}</p><button class="btn">${esc(g.guessBtn || 'Aucune idée…')}</button></div>
     <div class="candle" hidden><svg viewBox="0 0 60 110"><ellipse class="glow" cx="30" cy="22" rx="22" ry="24" fill="#ffd27a" opacity=".35"/>
       <path class="flame" d="M30 6 C 38 18 38 28 30 34 C 22 28 22 18 30 6 Z" fill="#ffb52e"/><path d="M30 16 C 34 23 34 28 30 31 C 26 28 26 23 30 16 Z" fill="#fff1b8"/>
       <rect x="29" y="33" width="2" height="6" fill="#3a2a1a"/><rect x="18" y="38" width="24" height="66" rx="3" fill="#f3ead8"/>
@@ -989,7 +996,12 @@ WIDGETS.chess = (el, g) => {
     if (pc && pc === pc.toUpperCase()){ from = sq; render(); return; }
     const mv = from + sq; pos[sq] = pos[from]; delete pos[from]; from = null; render();
     if (mv === 'a1a8'){ solved = true; render(); msg.textContent = g.win || 'Échec et mat !';
-      setTimeout(() => { el.querySelector('.candle').hidden = false; const cw = el.querySelector('.cwrap'); cw.innerHTML = revealHTML(g.reveal, g._day); cw.hidden = false; }, 900); }
+      const show = () => { if (g.candle) el.querySelector('.candle').hidden = false; const cw = el.querySelector('.cwrap'); cw.innerHTML = revealHTML(g.reveal, g._day); cw.hidden = false; };
+      setTimeout(() => {
+        if (!g.guess){ show(); return; }
+        const q = el.querySelector('.cguess'); q.hidden = false;
+        q.querySelector('button').onclick = () => { q.hidden = true; show(); };
+      }, 900); }
     else { msg.textContent = g.wrong || 'Pas mat… essaie encore.'; setTimeout(() => { pos = { ...start }; render(); }, 900); }
   }
   render();
@@ -1010,6 +1022,219 @@ WIDGETS.frantic = (el, g) => {
     msg.textContent = k.sub || '';
     if (picks === cards.length) setTimeout(() => { const cw = el.querySelector('.cwrap'); cw.innerHTML = revealHTML(g.reveal, g._day); cw.hidden = false; }, 900);
   });
+};
+
+// Sunday candle: dark room, move the torch with a finger and find the candle
+WIDGETS.dark = (el, g) => {
+  const W = 320, H = 220;
+  el.innerHTML = `<p class="dmsg">${esc(g.prompt || '')}</p><div class="droom"><canvas width="${W*2}" height="${H*2}"></canvas></div><div class="cwrap" hidden></div>`;
+  const cv = el.querySelector('canvas'), x = cv.getContext('2d'), msg = el.querySelector('.dmsg');
+  const dk = document.createElement('canvas'); dk.width = W*2; dk.height = H*2; const d = dk.getContext('2d');
+  x.scale(2, 2); d.scale(2, 2);
+  const CANDLE = { x: 262, y: 132 };
+  const SPOTS = [
+    { n: 'candle', x: 254, y: 112, w: 18, h: 26 },
+    { n: 'sofa', x: 20, y: 120, w: 110, h: 56 }, { n: 'plant', x: 140, y: 112, w: 30, h: 64 },
+    { n: 'books', x: 200, y: 30, w: 100, h: 66 }, { n: 'window', x: 52, y: 28, w: 70, h: 64 },
+    { n: 'lamp', x: 150, y: 40, w: 30, h: 40 }, { n: 'frame', x: 132, y: 88, w: 1, h: 1 }];
+  let lx = 160, ly = 110, touched = false, found = 0, lit = 0, t0 = performance.now();
+  function room(t){
+    x.fillStyle = '#4b4f6a'; x.fillRect(0, 0, W, H);
+    x.fillStyle = '#5a5e7c'; for (let i = 0; i < W; i += 16) x.fillRect(i, 0, 8, 150);
+    x.fillStyle = '#7a5838'; x.fillRect(0, 150, W, 70);
+    x.fillStyle = '#6a4a2e'; for (let i = 0; i < 5; i++) x.fillRect(0, 154 + i * 14, W, 2);
+    x.fillStyle = '#9b3b3b'; x.beginPath(); x.ellipse(150, 190, 110, 18, 0, 0, 7); x.fill();
+    // window with snow
+    x.fillStyle = '#1c2a4a'; x.fillRect(56, 32, 62, 56);
+    x.fillStyle = '#f2efe0'; x.beginPath(); x.arc(102, 46, 7, 0, 7); x.fill();
+    x.fillStyle = '#fff'; for (let i = 0; i < 14; i++){ const sx = 58 + (i * 23) % 58, sy = 34 + ((i * 17 + t * 14) % 52); x.fillRect(sx, sy, 1.5, 1.5); }
+    x.fillStyle = '#d8d2bf'; x.fillRect(52, 28, 70, 4); x.fillRect(52, 88, 70, 5); x.fillRect(52, 28, 4, 64); x.fillRect(118, 28, 4, 64); x.fillRect(85, 32, 3, 56); x.fillRect(56, 58, 62, 3);
+    // lamp (off)
+    x.fillStyle = '#c9b48a'; x.beginPath(); x.moveTo(152, 44); x.lineTo(178, 44); x.lineTo(184, 66); x.lineTo(146, 66); x.fill();
+    x.fillStyle = '#3a3a3a'; x.fillRect(164, 66, 2, 84); x.fillRect(156, 148, 18, 3);
+    // bookshelf
+    x.fillStyle = '#5b3a22'; x.fillRect(200, 28, 100, 122);
+    x.fillStyle = '#3e2716'; [34, 64, 94].forEach(y => x.fillRect(204, y, 92, 26));
+    const bc = ['#b8463a', '#3f6fa6', '#d6a64a', '#5b8a4a', '#8a5aa0', '#c8c0a8'];
+    [34, 64].forEach((y, r) => { let bx = 206; for (let i = 0; bx < 290; i++){ const bw = 5 + (i * 7 + r * 3) % 6, bh = 18 + (i * 5) % 7; x.fillStyle = bc[(i + r * 2) % 6]; x.fillRect(bx, y + 26 - bh, bw, bh); bx += bw + 1; } });
+    x.fillStyle = '#8a8f96'; x.beginPath(); x.arc(222, 112, 8, 0, 7); x.fill(); x.fillStyle = '#c8c0a8'; x.fillRect(236, 106, 12, 14);
+    // side table + candle
+    x.fillStyle = '#6a4428'; x.fillRect(244, 138, 40, 5); x.fillRect(248, 143, 4, 32); x.fillRect(276, 143, 4, 32);
+    x.fillStyle = '#efe6d2'; x.fillRect(CANDLE.x - 5, CANDLE.y - 14, 10, 20); x.fillStyle = '#d9ceb5'; x.fillRect(CANDLE.x - 5, CANDLE.y - 14, 10, 3);
+    x.fillStyle = '#2a2018'; x.fillRect(CANDLE.x - .6, CANDLE.y - 18, 1.2, 4);
+    // plant
+    x.fillStyle = '#a8603a'; x.fillRect(146, 150, 20, 24);
+    x.fillStyle = '#3f7a3a'; for (let i = 0; i < 7; i++){ x.beginPath(); x.ellipse(156 + Math.cos(i) * 10, 136 - i * 3, 5, 13, -1 + i * .35, 0, 7); x.fill(); }
+    // sofa
+    x.fillStyle = '#3d6a73'; x.fillRect(22, 124, 106, 34); x.fillRect(16, 136, 12, 34); x.fillRect(122, 136, 12, 34);
+    x.fillStyle = '#4d8590'; x.fillRect(28, 146, 46, 18); x.fillRect(76, 146, 46, 18);
+    x.fillStyle = '#e0b84a'; x.save(); x.translate(44, 138); x.rotate(-.25); x.fillRect(-8, -7, 16, 14); x.restore();
+    x.fillStyle = '#2a2a2a'; x.fillRect(26, 170, 4, 6); x.fillRect(120, 170, 4, 6);
+  }
+  function flame(t, a){
+    const fx = CANDLE.x, fy = CANDLE.y - 19, s = 1 + Math.sin(t * 22) * .06 + Math.sin(t * 9) * .05;
+    const gl = x.createRadialGradient(fx, fy, 2, fx, fy, 60 + lit * 80);
+    gl.addColorStop(0, `rgba(255,200,110,${.45 * a})`); gl.addColorStop(1, 'rgba(255,170,80,0)');
+    x.fillStyle = gl; x.fillRect(0, 0, W, H);
+    x.fillStyle = `rgba(255,180,60,${a})`; x.beginPath(); x.ellipse(fx, fy - 2 * s, 3.2, 6.5 * s, 0, 0, 7); x.fill();
+    x.fillStyle = `rgba(255,245,200,${a})`; x.beginPath(); x.ellipse(fx, fy, 1.5, 3.4 * s, 0, 0, 7); x.fill();
+  }
+  function frame(){
+    if (!el.isConnected) return;
+    const t = (performance.now() - t0) / 1000;
+    if (!touched && !found){ lx = 160 + Math.sin(t * .7) * 110; ly = 105 + Math.sin(t * 1.3) * 45; }
+    if (found) lit = Math.min(1, lit + 1/90);
+    room(t);
+    d.globalCompositeOperation = 'source-over'; d.clearRect(0, 0, W, H);
+    d.fillStyle = `rgba(4,5,12,${.975 * (1 - lit * .85)})`; d.fillRect(0, 0, W, H);
+    d.globalCompositeOperation = 'destination-out';
+    const r = found ? 0 : 40, gr = d.createRadialGradient(lx, ly, r * .35, lx, ly, r || 1);
+    gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    if (r){ d.fillStyle = gr; d.beginPath(); d.arc(lx, ly, r, 0, 7); d.fill(); }
+    x.drawImage(dk, 0, 0, W, H);
+    if (found) flame(t, Math.min(1, lit * 3));
+    else { x.fillStyle = 'rgba(255,250,220,.05)'; x.beginPath(); x.arc(lx, ly, 40, 0, 7); x.fill(); }
+    requestAnimationFrame(frame);
+  }
+  const at = e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * W, (e.clientY - b.top) / b.height * H]; };
+  let downAt = null;
+  cv.addEventListener('pointerdown', e => { touched = true; [lx, ly] = at(e); downAt = [lx, ly]; try { cv.setPointerCapture(e.pointerId); } catch(_){} });
+  cv.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || e.buttons){ touched = true; [lx, ly] = at(e); } });
+  cv.addEventListener('pointerup', e => {
+    if (found) return;
+    const [px, py] = at(e);
+    const s = SPOTS.find(o => px >= o.x - 6 && px <= o.x + o.w + 6 && py >= o.y - 6 && py <= o.y + o.h + 6);
+    if (!s) return;
+    if (s.n === 'candle'){
+      found = 1; cv.classList.add('lit'); msg.textContent = g.win || '';
+      setTimeout(() => { const cw = el.querySelector('.cwrap'); cw.innerHTML = revealHTML(g.reveal, g._day); cw.hidden = false; }, 1800);
+    } else if (g.spots && g.spots[s.n]) msg.textContent = g.spots[s.n];
+  });
+  frame();
+};
+
+// bisous quest: walk from castle to castle, the last one has a ? block
+WIDGETS.castles = (el, g) => {
+  const KID = [["...hhhh...","..hhhhhh..","..hsssss..","..sesses..","...ssss...","..rrrrrr..",".bbrrrrbb.",".bbbbbbbb.",".sbbbbbbs.","..bbbbbb..","..nn..nn..","..nn..nn..",".kkk..kkk."],
+               ["...hhhh...","..hhhhhh..","..hsssss..","..sesses..","...ssss...","..rrrrrr..",".bbrrrrbb.",".bbbbbbbb.",".sbbbbbbs.","..bbbbbb..","..nnnnn...","...nn.nn..","..kkk.kkk."]];
+  const KPAL = { h:'#3a2418', s:'#e8b892', e:'#14101c', r:'#d8343a', b:'#3d6fb0', n:'#2c3550', k:'#4a2c1c' };
+  const PEN = ["..kkkk..",".kkkkkk.",".kwwwwk.","kkwewewk","kkwwoowk","kkwwwwkk",".kwwwwk.",".kwwwwk.","..o..o.."];
+  const PPAL = { k:'#1e2430', w:'#f4f4f0', e:'#14101c', o:'#f0a030' };
+  const LIPS = ["..rrr.rrr..",".rrrrrrrrr.","rrdddddddrr",".rrrrrrrrr.","...rrrrr..."], LPAL = { r:'#e0455e', d:'#9e1f35' };
+  const CX = [150, 420, 690];
+  let cam = 0, camTo = 0, walking = false, jump = 0, bump = 0, block = 0, lips = null, flag = 0, at = -1;
+  function castle(x, cx, last){
+    const sx = cx - cam; if (sx < -90 || sx > 260) return;
+    x.fillStyle = '#14101c'; x.fillRect(sx - 1, 47, 72, 66);
+    x.fillStyle = '#9a8f86'; x.fillRect(sx, 48, 70, 64);
+    for (let i = 0; i < 5; i++){ x.fillStyle = '#14101c'; x.fillRect(sx + i * 15 - 1, 39, 12, 10); x.fillStyle = '#9a8f86'; x.fillRect(sx + i * 15, 40, 10, 9); }
+    x.fillStyle = '#7d736b'; for (let j = 0; j < 8; j++) for (let i = 0; i < 6; i++) x.fillRect(sx + i * 12 + (j % 2) * 6, 52 + j * 8, 9, 1);
+    x.fillStyle = '#2a2230'; x.fillRect(sx + 26, 84, 18, 28); x.beginPath(); x.arc(sx + 35, 84, 9, Math.PI, 0); x.fill();
+    x.fillStyle = '#ffffff'; x.fillRect(sx, 46, 70, 2);
+    x.fillStyle = '#3a3a3a'; x.fillRect(sx + 34, 14, 2, 26);
+    const fy = last ? 30 - flag * 14 : 16;
+    x.fillStyle = last && !flag ? '#7d736b' : '#d8343a'; x.beginPath(); x.moveTo(sx + 36, fy); x.lineTo(sx + 48, fy + 4); x.lineTo(sx + 36, fy + 8); x.fill();
+  }
+  function draw(x, t){
+    if (walking){ cam += Math.min(2, camTo - cam); if (cam >= camTo){ cam = camTo; walking = false; } }
+    x.fillStyle = '#86c0ee'; x.fillRect(0, 0, 192, 144);
+    x.fillStyle = '#fff'; [[30, 20], [120, 12], [210, 26], [300, 16]].forEach(([cx, cy]) => { const sx = ((cx - cam * .3) % 300 + 300) % 300 - 40; x.beginPath(); x.ellipse(sx, cy, 16, 5, 0, 0, 7); x.ellipse(sx + 8, cy - 4, 9, 6, 0, 0, 7); x.fill(); });
+    x.save(); x.translate(0, -14);
+    [[0, '#a9c9b0'], [140, '#9fc0a6']].forEach(([hx, c]) => { for (let k = -1; k < 3; k++){ const sx = hx + k * 260 - (cam * .5) % 260; x.fillStyle = c; x.beginPath(); x.ellipse(sx, 112, 60, 34, 0, Math.PI, 0); x.fill(); x.fillStyle = '#fff'; x.beginPath(); x.ellipse(sx, 82, 18, 6, 0, Math.PI, 0); x.fill(); } });
+    CX.forEach((cx, k) => castle(x, cx, k === 2));
+    x.fillStyle = '#9a5a32'; x.fillRect(0, 112, 192, 50);
+    x.fillStyle = '#6e3c1e'; for (let j = 0; j < 6; j++) for (let i = -1; i < 14; i++) x.fillRect(i * 16 - (cam % 16) + (j % 2) * 8, 116 + j * 8, 15, 1);
+    x.fillStyle = '#fff'; x.fillRect(0, 111, 192, 3);
+    // penguin messenger at castles 1 and 2
+    [0, 1].forEach(k => { if (at === k) pix(x, PEN, PPAL, CX[k] - cam + 30, 94 + Math.round(Math.sin(t * 6)), 2); });
+    // ? block above the kid at the last castle
+    if (at === 2 || block){ const by = 64 - (bump > 0 ? Math.sin(bump * Math.PI) * 4 : 0); if (bump > 0) bump -= 1/14;
+      x.fillStyle = '#14101c'; x.fillRect(43, by - 1, 14, 14);
+      x.fillStyle = block ? '#a0682c' : '#e8a830'; x.fillRect(44, by, 12, 12);
+      if (!block){ x.fillStyle = '#7a3c10'; x.font = '8px "Press Start 2P"'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('?', 50.5, by + 7); } }
+    if (lips){ lips.y -= lips.y > 34 ? .5 : 0; pix(x, LIPS, LPAL, 39, lips.y, 2); }
+    const jy = jump > 0 ? Math.sin(jump * Math.PI) * 12 : 0; if (jump > 0) jump -= 1/30;
+    pix(x, KID[walking ? Math.floor(t * 8) % 2 : 0], KPAL, 40, 86 - jy, 2);
+    x.restore();
+    if (flag && flag < 1) flag = Math.min(1, flag + 1/60);
+  }
+  const fx = name => new Promise(res => {
+    if (name === 'run'){ at = -2; const k = CX.findIndex(c => c - 100 > cam + 1); camTo = CX[k] - 100; walking = true;
+      const w = setInterval(() => { if (!walking){ clearInterval(w); at = k; res(); } }, 60); }
+    else if (name === 'kiss'){ lips = { y: 52 }; setTimeout(() => { flag = .01; }, 900); setTimeout(res, 1600); }
+    else res();
+  });
+  const taps = (what, cv) => new Promise(res => {
+    cv.classList.add('tapme');
+    cv._tap = () => { cv._tap = null; cv.classList.remove('tapme'); jump = 1; setTimeout(() => { bump = 1; block = 1; res(); }, 300); };
+  });
+  rpgScene(el, g, draw, fx, taps);
+};
+
+// LEGO: snap the bricks in place, they spell the gift
+WIDGETS.lego = (el, g) => {
+  const W = 320, H = 210, U = 16, RH = 18, X0 = 24, Y0 = 136;
+  const C = { r:'#d32f2f', y:'#f2c21b', b:'#1f6fc4', g:'#2e9a4a' };
+  // [col, row, width, height, colour]; rows count from the baseplate up
+  const P = [[0,0,1,5,'r'],[1,0,2,1,'r'], [4,0,1,5,'y'],[5,0,2,1,'y'],[5,2,2,1,'y'],[5,4,2,1,'y'],
+             [8,0,4,1,'b'],[8,1,1,3,'b'],[11,1,1,2,'b'],[10,2,1,1,'b'],[8,4,4,1,'b'], [13,0,4,1,'g'],[13,1,1,3,'g'],[16,1,1,3,'g'],[13,4,4,1,'g']];
+  el.innerHTML = `<p class="dmsg">${esc(g.prompt || '')}</p><div class="lego"><canvas width="${W*2}" height="${H*2}"></canvas></div><div class="cwrap" hidden></div>`;
+  const cv = el.querySelector('canvas'), x = cv.getContext('2d'), msg = el.querySelector('.dmsg'); x.scale(2, 2);
+  let n = 0, drag = null, fly = null, pops = [], done = 0, t0 = performance.now();
+  const home = () => { const p = P[n]; return { x: W / 2 - p[2] * U / 2, y: 196 - p[3] * RH }; };
+  const slot = p => ({ x: X0 + p[0] * U, y: Y0 - (p[1] + p[3]) * RH });
+  function brick(px, py, p, a = 1, ghost = false){
+    const w = p[2] * U, h = p[3] * RH, c = C[p[4]];
+    x.globalAlpha = a;
+    if (ghost){ x.setLineDash([3, 3]); x.strokeStyle = '#ffffff'; x.lineWidth = 1.2; x.strokeRect(px + .5, py + .5, w - 1, h - 1); x.setLineDash([]); x.globalAlpha = 1; return; }
+    for (let i = 0; i < p[2]; i++){ x.fillStyle = c; x.fillRect(px + i * U + 4, py - 3, 8, 4); x.fillStyle = 'rgba(255,255,255,.35)'; x.fillRect(px + i * U + 5, py - 3, 2, 3); }
+    x.fillStyle = c; x.fillRect(px, py, w, h);
+    x.fillStyle = 'rgba(255,255,255,.22)'; x.fillRect(px, py, w, 2); x.fillStyle = 'rgba(0,0,0,.22)'; x.fillRect(px, py + h - 2, w, 2); x.fillRect(px + w - 1, py, 1, h);
+    x.fillStyle = 'rgba(0,0,0,.12)'; for (let j = 1; j < p[3]; j++) x.fillRect(px, py + j * RH, w, 1);
+    x.globalAlpha = 1;
+  }
+  function frame(){
+    if (!el.isConnected) return;
+    const t = (performance.now() - t0) / 1000;
+    x.fillStyle = '#20324a'; x.fillRect(0, 0, W, H);
+    x.fillStyle = '#9aa3ad'; x.fillRect(X0 - 8, Y0, 17 * U + 16, 8);
+    x.fillStyle = '#b6bec7'; for (let i = 0; i < 18; i++) x.fillRect(X0 - 6 + i * U, Y0 - 2, 8, 2);
+    const sh = done ? Math.sin(t * 30) * Math.max(0, 1 - (t - done) * 2) : 0;
+    for (let i = 0; i < n; i++){ const s = slot(P[i]); brick(s.x + sh, s.y, P[i]); }
+    if (n < P.length && !fly){ const s = slot(P[n]); brick(s.x, s.y, P[n], .6 + .4 * Math.sin(t * 5), true);
+      x.fillStyle = 'rgba(255,255,255,.08)'; x.fillRect(0, 160, W, 50);
+      const h = drag || home(); brick(h.x, h.y, P[n]); }
+    if (fly){ fly.k = Math.min(1, fly.k + .09); const e = 1 - Math.pow(1 - fly.k, 3), s = slot(P[n]);
+      brick(fly.x + (s.x - fly.x) * e, fly.y + (s.y - fly.y) * e, P[n]);
+      if (fly.k >= 1){ fly = null; snap(); } }
+    pops = pops.filter(o => (o.a -= .03) > 0);
+    pops.forEach(o => { x.fillStyle = `rgba(255,255,255,${o.a})`; x.font = 'bold 10px system-ui'; x.textAlign = 'center'; x.fillText('clic', o.x, o.y - (1 - o.a) * 14); });
+    requestAnimationFrame(frame);
+  }
+  function step(){ msg.textContent = n < P.length ? `${g.prompt || ''} Étape ${n + 1}/${P.length}` : (g.win || ''); }
+  function snap(){
+    const s = slot(P[n]); pops.push({ x: s.x + P[n][2] * U / 2, y: s.y - 4, a: 1 }); n++;
+    if (navigator.vibrate) navigator.vibrate(12);
+    step();
+    if (n === P.length){ done = (performance.now() - t0) / 1000;
+      setTimeout(() => { const cw = el.querySelector('.cwrap'); cw.innerHTML = revealHTML(g.reveal, g._day); cw.hidden = false; }, 1300); }
+  }
+  const at = e => { const b = cv.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * W, (e.clientY - b.top) / b.height * H]; };
+  let grab = null, moved = 0;
+  cv.addEventListener('pointerdown', e => {
+    if (n >= P.length || fly) return;
+    const [px, py] = at(e), h = home(), p = P[n];
+    if (px >= h.x - 10 && px <= h.x + p[2] * U + 10 && py >= h.y - 10 && py <= h.y + p[3] * RH + 10){
+      grab = [px - h.x, py - h.y]; drag = { ...h }; moved = 0; try { cv.setPointerCapture(e.pointerId); } catch(_){} }
+  });
+  cv.addEventListener('pointermove', e => { if (!grab) return; const [px, py] = at(e); moved += 1; drag = { x: px - grab[0], y: py - grab[1] }; });
+  cv.addEventListener('pointerup', () => {
+    if (!grab) return; grab = null;
+    const s = slot(P[n]), close = Math.hypot(drag.x - s.x, drag.y - s.y) < 34;
+    if (close || moved < 3){ fly = { x: drag.x, y: drag.y, k: close ? .6 : 0 }; }
+    drag = null;
+  });
+  step(); frame();
 };
 
 function showGift(d){
