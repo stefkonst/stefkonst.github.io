@@ -171,6 +171,13 @@ canvas.tapme{cursor:pointer}
 @keyframes flick{from{transform:scale(1,1) rotate(-2deg)}to{transform:scale(.92,1.06) rotate(2deg)}}
 @keyframes glow{from{opacity:.25}to{opacity:.45}}
 .candle[hidden]{display:none}
+.k64,.dinogame{border-radius:12px;overflow:hidden;border:3px solid #1a1030;background:#000}
+.dinogame{border:2px solid #e2e2e2;background:#f7f7f7}
+.k64 canvas,.dinogame canvas{display:block;width:100%;height:auto;touch-action:none;cursor:pointer;user-select:none}
+.offline{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;color:#535353;font-family:system-ui,sans-serif;margin:4px 4px 10px}
+.offline svg{width:34px;height:34px;margin-bottom:4px}
+.offline b{font-size:1.15rem;color:#202124;font-weight:600}
+.offline span{font-size:.88rem}
 .dmsg{min-height:1.4em;font-weight:700;color:var(--accent);margin:6px 0 8px}
 .droom,.lego{border-radius:12px;overflow:hidden;border:3px solid #1b1b26;background:#05060c}
 .droom canvas,.lego canvas{display:block;width:100%;height:auto;touch-action:none;cursor:crosshair}
@@ -1113,62 +1120,208 @@ WIDGETS.dark = (el, g) => {
   frame();
 };
 
-// bisous quest: walk from castle to castle, the last one has a ? block
-WIDGETS.castles = (el, g) => {
-  const KID = [["...hhhh...","..hhhhhh..","..hsssss..","..sesses..","...ssss...","..rrrrrr..",".bbrrrrbb.",".bbbbbbbb.",".sbbbbbbs.","..bbbbbb..","..nn..nn..","..nn..nn..",".kkk..kkk."],
-               ["...hhhh...","..hhhhhh..","..hsssss..","..sesses..","...ssss...","..rrrrrr..",".bbrrrrbb.",".bbbbbbbb.",".sbbbbbbs.","..bbbbbb..","..nnnnn...","...nn.nn..","..kkk.kkk."]];
-  const KPAL = { h:'#3a2418', s:'#e8b892', e:'#14101c', r:'#d8343a', b:'#3d6fb0', n:'#2c3550', k:'#4a2c1c' };
-  const PEN = ["..kkkk..",".kkkkkk.",".kwwwwk.","kkwewewk","kkwwoowk","kkwwwwkk",".kwwwwk.",".kwwwwk.","..o..o.."];
-  const PPAL = { k:'#1e2430', w:'#f4f4f0', e:'#14101c', o:'#f0a030' };
-  const LIPS = ["..rrr.rrr..",".rrrrrrrrr.","rrdddddddrr",".rrrrrrrrr.","...rrrrr..."], LPAL = { r:'#e0455e', d:'#9e1f35' };
-  const CX = [150, 420, 690];
-  let cam = 0, camTo = 0, walking = false, jump = 0, bump = 0, block = 0, lips = null, flag = 0, at = -1;
-  function castle(x, cx, last){
-    const sx = cx - cam; if (sx < -90 || sx > 260) return;
-    x.fillStyle = '#14101c'; x.fillRect(sx - 1, 47, 72, 66);
-    x.fillStyle = '#9a8f86'; x.fillRect(sx, 48, 70, 64);
-    for (let i = 0; i < 5; i++){ x.fillStyle = '#14101c'; x.fillRect(sx + i * 15 - 1, 39, 12, 10); x.fillStyle = '#9a8f86'; x.fillRect(sx + i * 15, 40, 10, 9); }
-    x.fillStyle = '#7d736b'; for (let j = 0; j < 8; j++) for (let i = 0; i < 6; i++) x.fillRect(sx + i * 12 + (j % 2) * 6, 52 + j * 8, 9, 1);
-    x.fillStyle = '#2a2230'; x.fillRect(sx + 26, 84, 18, 28); x.beginPath(); x.arc(sx + 35, 84, 9, Math.PI, 0); x.fill();
-    x.fillStyle = '#ffffff'; x.fillRect(sx, 46, 70, 2);
-    x.fillStyle = '#3a3a3a'; x.fillRect(sx + 34, 14, 2, 26);
-    const fy = last ? 30 - flag * 14 : 16;
-    x.fillStyle = last && !flag ? '#7d736b' : '#d8343a'; x.beginPath(); x.moveTo(sx + 36, fy); x.lineTo(sx + 48, fy + 4); x.lineTo(sx + 36, fy + 8); x.fill();
+// bisous, 64-bit style: run to the castle in fake 3D, collect coins, catch the star
+WIDGETS.kiss64 = (el, g) => {
+  const W = 320, H = 220, HZ = 92, F = 160, CH = 1.6, CZ = 84, STOP = CZ - 18;
+  el.innerHTML = `<p class="dmsg">${esc(g.prompt || '')}</p><div class="k64"><canvas width="${W*2}" height="${H*2}"></canvas></div><div class="cwrap" hidden></div>`;
+  const cv = el.querySelector('canvas'), x = cv.getContext('2d'), msg = el.querySelector('.dmsg'); x.scale(2, 2);
+  const coins = [];
+  [[12, .6], [13.5, .6], [15, .6], [22, 1.9], [23.2, 2.3], [24.4, 1.9], [31, .6], [32.5, .6], [40, 1.9], [41.2, 2.3], [42.4, 1.9], [50, .6], [51.5, .6], [53, .6], [60, 2.1]]
+    .forEach(([z, y]) => coins.push({ z, y, got: 0 }));
+  const trees = []; for (let z = 6; z < CZ - 6; z += 4.5) trees.push({ x: -5 - (z * 7) % 3, z }, { x: 5 + (z * 5) % 3, z: z + 2 });
+  const hills = [[-40, 60, '#5f9e4a', '#4d8a3c'], [20, 46, '#6aaa52', '#58963f'], [90, 70, '#5f9e4a', '#4d8a3c'], [170, 52, '#6aaa52', '#58963f'], [250, 64, '#5f9e4a', '#4d8a3c'], [330, 50, '#6aaa52', '#58963f']];
+  let state = 'title', camZ = 0, jy = 0, vy = 0, got = 0, stars = 0, star = null, tGet = 0, last = performance.now(), t0 = last, pops = [];
+  const P = (px, py, pz) => { const dz = pz - camZ; return dz < .4 ? null : { x: W / 2 + px * F / dz, y: HZ + (CH - py) * F / dz, s: F / dz }; };
+  function poly(pts, c){ x.fillStyle = c; x.beginPath(); pts.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.closePath(); x.fill(); }
+  function big(txt, cx, cy, size, t, cols){
+    x.font = `800 ${size}px Nunito, system-ui, sans-serif`; x.textAlign = 'left'; x.textBaseline = 'middle';
+    const ws = [...txt].map(ch => x.measureText(ch).width + size * .02), tot = ws.reduce((a, b) => a + b, 0); let px = cx - tot / 2;
+    [...txt].forEach((ch, k) => {
+      const yy = cy + Math.sin(t * 5 + k * .7) * size * .08, c = cols[k % cols.length];
+      for (let d = Math.round(size * .12); d > 0; d--){ x.fillStyle = c[1]; x.fillText(ch, px + d * .5, yy + d); }
+      x.lineWidth = size * .14; x.lineJoin = 'round'; x.strokeStyle = '#1a1030'; x.strokeText(ch, px, yy);
+      const gr = x.createLinearGradient(0, yy - size / 2, 0, yy + size / 2); gr.addColorStop(0, '#ffffff'); gr.addColorStop(.35, c[0]); gr.addColorStop(1, c[1]);
+      x.fillStyle = gr; x.fillText(ch, px, yy); px += ws[k];
+    });
   }
-  function draw(x, t){
-    if (walking){ cam += Math.min(2, camTo - cam); if (cam >= camTo){ cam = camTo; walking = false; } }
-    x.fillStyle = '#86c0ee'; x.fillRect(0, 0, 192, 144);
-    x.fillStyle = '#fff'; [[30, 20], [120, 12], [210, 26], [300, 16]].forEach(([cx, cy]) => { const sx = ((cx - cam * .3) % 300 + 300) % 300 - 40; x.beginPath(); x.ellipse(sx, cy, 16, 5, 0, 0, 7); x.ellipse(sx + 8, cy - 4, 9, 6, 0, 0, 7); x.fill(); });
-    x.save(); x.translate(0, -14);
-    [[0, '#a9c9b0'], [140, '#9fc0a6']].forEach(([hx, c]) => { for (let k = -1; k < 3; k++){ const sx = hx + k * 260 - (cam * .5) % 260; x.fillStyle = c; x.beginPath(); x.ellipse(sx, 112, 60, 34, 0, Math.PI, 0); x.fill(); x.fillStyle = '#fff'; x.beginPath(); x.ellipse(sx, 82, 18, 6, 0, Math.PI, 0); x.fill(); } });
-    CX.forEach((cx, k) => castle(x, cx, k === 2));
-    x.fillStyle = '#9a5a32'; x.fillRect(0, 112, 192, 50);
-    x.fillStyle = '#6e3c1e'; for (let j = 0; j < 6; j++) for (let i = -1; i < 14; i++) x.fillRect(i * 16 - (cam % 16) + (j % 2) * 8, 116 + j * 8, 15, 1);
-    x.fillStyle = '#fff'; x.fillRect(0, 111, 192, 3);
-    // penguin messenger at castles 1 and 2
-    [0, 1].forEach(k => { if (at === k) pix(x, PEN, PPAL, CX[k] - cam + 30, 94 + Math.round(Math.sin(t * 6)), 2); });
-    // ? block above the kid at the last castle
-    if (at === 2 || block){ const by = 64 - (bump > 0 ? Math.sin(bump * Math.PI) * 4 : 0); if (bump > 0) bump -= 1/14;
-      x.fillStyle = '#14101c'; x.fillRect(43, by - 1, 14, 14);
-      x.fillStyle = block ? '#a0682c' : '#e8a830'; x.fillRect(44, by, 12, 12);
-      if (!block){ x.fillStyle = '#7a3c10'; x.font = '8px "Press Start 2P"'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('?', 50.5, by + 7); } }
-    if (lips){ lips.y -= lips.y > 34 ? .5 : 0; pix(x, LIPS, LPAL, 39, lips.y, 2); }
-    const jy = jump > 0 ? Math.sin(jump * Math.PI) * 12 : 0; if (jump > 0) jump -= 1/30;
-    pix(x, KID[walking ? Math.floor(t * 8) % 2 : 0], KPAL, 40, 86 - jy, 2);
-    x.restore();
-    if (flag && flag < 1) flag = Math.min(1, flag + 1/60);
+  const COLS = [['#ff5a4e', '#b8201a'], ['#ffd23a', '#c98a00'], ['#4ab4ff', '#1560b0'], ['#5ee06a', '#1f8a2c']];
+  function starShape(cx, cy, r, spin, glow){
+    const sx = Math.max(.15, Math.abs(Math.cos(spin)));
+    if (glow){ const gr = x.createRadialGradient(cx, cy, 0, cx, cy, r * 2.4); gr.addColorStop(0, 'rgba(255,240,150,.7)'); gr.addColorStop(1, 'rgba(255,240,150,0)'); x.fillStyle = gr; x.fillRect(cx - r * 3, cy - r * 3, r * 6, r * 6); }
+    const pts = []; for (let i = 0; i < 10; i++){ const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * .45 : r; pts.push([cx + Math.cos(a) * rr * sx, cy + Math.sin(a) * rr]); }
+    for (let i = 0; i < 10; i++){ const a = pts[i], b = pts[(i + 1) % 10]; poly([[cx, cy], a, b], i % 2 ? '#e8a400' : '#ffd84a'); }
+    x.strokeStyle = '#8a5a00'; x.lineWidth = 1; x.beginPath(); pts.forEach(([a, b], i) => i ? x.lineTo(a, b) : x.moveTo(a, b)); x.closePath(); x.stroke();
   }
-  const fx = name => new Promise(res => {
-    if (name === 'run'){ at = -2; const k = CX.findIndex(c => c - 100 > cam + 1); camTo = CX[k] - 100; walking = true;
-      const w = setInterval(() => { if (!walking){ clearInterval(w); at = k; res(); } }, 60); }
-    else if (name === 'kiss'){ lips = { y: 52 }; setTimeout(() => { flag = .01; }, 900); setTimeout(res, 1600); }
-    else res();
+  function castle(){
+    const b = P(0, 0, CZ); if (!b) return; const s = b.s, X = u => b.x + u * s, Y = u => b.y - u * s;
+    poly([[X(-5), Y(0)], [X(5), Y(0)], [X(5), Y(4.6)], [X(-5), Y(4.6)]], '#f1e7cf');
+    poly([[X(2.5), Y(0)], [X(5), Y(0)], [X(5), Y(4.6)], [X(2.5), Y(4.6)]], '#dccfb2');
+    for (let i = -5; i < 5; i += 1.25) poly([[X(i), Y(4.6)], [X(i + .7), Y(4.6)], [X(i + .7), Y(5.2)], [X(i), Y(5.2)]], '#e6dbc0');
+    [-6, 6].forEach(tx => {
+      poly([[X(tx - 1.2), Y(0)], [X(tx + 1.2), Y(0)], [X(tx + 1.2), Y(6.2)], [X(tx - 1.2), Y(6.2)]], '#efe4ca');
+      poly([[X(tx), Y(0)], [X(tx + 1.2), Y(0)], [X(tx + 1.2), Y(6.2)], [X(tx), Y(6.2)]], '#d8caa9');
+      poly([[X(tx - 1.5), Y(6.2)], [X(tx + 1.5), Y(6.2)], [X(tx), Y(9)]], '#e0453a'); poly([[X(tx), Y(6.2)], [X(tx + 1.5), Y(6.2)], [X(tx), Y(9)]], '#b52e26');
+      poly([[X(tx - .35), Y(3.6)], [X(tx + .35), Y(3.6)], [X(tx + .35), Y(4.6)], [X(tx - .35), Y(4.6)]], '#3a3a5a');
+    });
+    poly([[X(-2.4), Y(4.6)], [X(2.4), Y(4.6)], [X(2.4), Y(8.2)], [X(-2.4), Y(8.2)]], '#f4ebd6'); poly([[X(.8), Y(4.6)], [X(2.4), Y(4.6)], [X(2.4), Y(8.2)], [X(.8), Y(8.2)]], '#ddd0b3');
+    poly([[X(-2.9), Y(8.2)], [X(2.9), Y(8.2)], [X(0), Y(11.6)]], '#e0453a'); poly([[X(0), Y(8.2)], [X(2.9), Y(8.2)], [X(0), Y(11.6)]], '#b52e26');
+    x.fillStyle = '#f7a8c4'; x.beginPath(); x.arc(X(0), Y(6.4), .95 * s, 0, 7); x.fill(); x.strokeStyle = '#7a3a50'; x.lineWidth = .25 * s; x.stroke();
+    x.fillStyle = '#d43a5a'; x.beginPath(); x.ellipse(X(0), Y(6.25), .5 * s, .18 * s, 0, 0, 7); x.ellipse(X(0), Y(6.55), .5 * s, .2 * s, 0, 0, 7); x.fill();
+    poly([[X(-1.1), Y(0)], [X(1.1), Y(0)], [X(1.1), Y(2.2)], [X(-1.1), Y(2.2)]], '#5a3a22'); x.fillStyle = '#5a3a22'; x.beginPath(); x.arc(X(0), Y(2.2), 1.1 * s, Math.PI, 0); x.fill();
+    x.fillStyle = '#3a3a3a'; x.fillRect(X(0) - .06 * s, Y(13.5), .12 * s, 1.9 * s);
+    const w = Math.sin(performance.now() / 300) * .2; poly([[X(0), Y(13.5)], [X(1.4), Y(13.1 + w)], [X(0), Y(12.7)]], '#ffd84a');
+  }
+  function tree(o){
+    const b = P(o.x, 0, o.z); if (!b || b.y > H + 40) return; const s = b.s;
+    x.fillStyle = '#7a4e2a'; x.fillRect(b.x - .2 * s, b.y - 1 * s, .4 * s, 1 * s);
+    poly([[b.x - 1.2 * s, b.y - .9 * s], [b.x + 1.2 * s, b.y - .9 * s], [b.x, b.y - 3.2 * s]], '#3f8f3a'); poly([[b.x, b.y - .9 * s], [b.x + 1.2 * s, b.y - .9 * s], [b.x, b.y - 3.2 * s]], '#2f7330');
+    poly([[b.x - .9 * s, b.y - 2.1 * s], [b.x + .9 * s, b.y - 2.1 * s], [b.x, b.y - 4 * s]], '#4aa444'); poly([[b.x, b.y - 2.1 * s], [b.x + .9 * s, b.y - 2.1 * s], [b.x, b.y - 4 * s]], '#388236');
+  }
+  function coin(o, t){
+    const b = P(0, o.y, o.z); if (!b || o.got) return; const s = b.s, w = Math.abs(Math.cos(t * 4 + o.z)) * .38 * s + .04 * s;
+    x.fillStyle = '#8a5a00'; x.beginPath(); x.ellipse(b.x, b.y, w + .05 * s, .43 * s, 0, 0, 7); x.fill();
+    x.fillStyle = '#ffd23a'; x.beginPath(); x.ellipse(b.x, b.y, w, .38 * s, 0, 0, 7); x.fill();
+    x.fillStyle = '#fff2a8'; x.fillRect(b.x - w * .25, b.y - .22 * s, Math.max(1, w * .25), .3 * s);
+  }
+  function hero(t, run){
+    const bx = W / 2, by = 192 - jy * 28, k = run ? Math.sin(t * 14) : 0;
+    x.fillStyle = 'rgba(0,0,0,.25)'; x.beginPath(); x.ellipse(bx, 194, 16 - jy * 3, 5 - jy, 0, 0, 7); x.fill();
+    poly([[bx - 9, by - 16], [bx - 3, by - 16], [bx - 4 - k * 3, by - 2 + k * 3], [bx - 10 - k * 3, by - 2 + k * 3]], '#2c3550');
+    poly([[bx + 3, by - 16], [bx + 9, by - 16], [bx + 10 + k * 3, by - 2 - k * 3], [bx + 4 + k * 3, by - 2 - k * 3]], '#232a42');
+    x.fillStyle = '#4a2c1c'; x.fillRect(bx - 11 - k * 3, by - 4 + k * 3, 8, 5); x.fillRect(bx + 3 + k * 3, by - 4 - k * 3, 8, 5);
+    poly([[bx - 19, by - 32 + k * 4], [bx - 13, by - 34], [bx - 12, by - 22], [bx - 18, by - 18 + k * 4]], '#3d6fb0');
+    poly([[bx + 13, by - 34], [bx + 19, by - 32 - k * 4], [bx + 18, by - 18 - k * 4], [bx + 12, by - 22]], '#30609c');
+    poly([[bx - 13, by - 36], [bx + 13, by - 36], [bx + 11, by - 14], [bx - 11, by - 14]], '#3d6fb0');
+    poly([[bx, by - 36], [bx + 13, by - 36], [bx + 11, by - 14], [bx, by - 14]], '#30609c');
+    poly([[bx - 12, by - 38], [bx + 12, by - 38], [bx + 10, by - 33], [bx - 10, by - 33]], '#d8343a');
+    poly([[bx + 2, by - 34], [bx + 7, by - 34], [bx + 9, by - 22], [bx + 4, by - 23]], '#c02a30');
+    x.fillStyle = '#e8b892'; x.beginPath(); x.arc(bx - 11, by - 46, 3, 0, 7); x.arc(bx + 11, by - 46, 3, 0, 7); x.fill();
+    x.fillStyle = '#4a2c1c'; x.beginPath(); x.arc(bx, by - 48, 11, 0, 7); x.fill();
+    x.fillStyle = '#3a2418'; x.beginPath(); x.arc(bx + 3, by - 47, 9, -1.2, 1.6); x.fill();
+  }
+  function frame(){
+    if (!el.isConnected) return;
+    const now = performance.now(), dt = Math.min(.05, (now - last) / 1000), t = (now - t0) / 1000; last = now;
+    if (state === 'run'){ camZ = Math.min(STOP, camZ + dt * 5.2); if (camZ >= STOP){ state = 'star'; star = { y: 0, k: 0 }; msg.textContent = g.starText || ''; } }
+    if (jy > 0 || vy){ vy -= dt * 14; jy += vy * dt; if (jy <= 0){ jy = 0; vy = 0; } }
+    const sky = x.createLinearGradient(0, 0, 0, HZ); sky.addColorStop(0, '#2f6fd8'); sky.addColorStop(1, '#a6d6ff'); x.fillStyle = sky; x.fillRect(0, 0, W, HZ + 1);
+    [[40, 26], [150, 16], [250, 30]].forEach(([cx, cy]) => { const sx = ((cx - camZ * .6) % 360 + 360) % 360 - 20; x.fillStyle = '#ffffff'; [[0, 0, 12], [12, -4, 10], [24, 0, 11], [12, 4, 9]].forEach(([a, b, r]) => { x.beginPath(); x.arc(sx + a, cy + b, r, 0, 7); x.fill(); }); x.fillStyle = '#dbe9fb'; x.fillRect(sx - 10, cy + 6, 46, 4); });
+    hills.forEach(([hx, hh, c1, c2]) => { poly([[hx - 50, HZ + 1], [hx, HZ - hh], [hx + 50, HZ + 1]], c1); poly([[hx, HZ - hh], [hx + 50, HZ + 1], [hx + 10, HZ + 1]], c2); poly([[hx - 9, HZ - hh + 11], [hx, HZ - hh], [hx + 9, HZ - hh + 11], [hx, HZ - hh + 7]], '#ffffff'); });
+    for (let sy = HZ + 1; sy < H; sy++){
+      const dz = CH * F / (sy - HZ), wz = camZ + dz, half = 1.3 * F / dz, st = Math.floor(wz / 2) % 2;
+      const fog = Math.max(0, Math.min(1, (dz - 30) / 60));
+      const moat = wz > CZ - 7 && wz < CZ - 4, mix = c => { if (!fog) return c; const f = fog * .7, h = n => parseInt(c.slice(n, n + 2), 16), sk = [166, 214, 255]; return `rgb(${[1, 3, 5].map((n, i) => Math.round(h(n) * (1 - f) + sk[i] * f)).join(',')})`; };
+      x.fillStyle = mix(moat ? (Math.floor(wz * 3 + t * 2) % 2 ? '#3d8fe0' : '#4fa2f0') : (st ? '#59b04a' : '#4ea343')); x.fillRect(0, sy, W, 1);
+      x.fillStyle = mix(moat ? (st ? '#a8743c' : '#96652f') : (st ? '#e7cf92' : '#dcc282')); x.fillRect(W / 2 - half, sy, half * 2, 1);
+    }
+    castle();
+    const objs = [...trees.map(o => ({ z: o.z, d: () => tree(o) })), ...coins.map(o => ({ z: o.z, d: () => coin(o, t) }))].filter(o => o.z > camZ).sort((a, b) => b.z - a.z);
+    objs.forEach(o => o.d());
+    if (state === 'run') coins.forEach(o => { if (!o.got && Math.abs(o.z - (camZ + 3)) < .7 && Math.abs(o.y - (jy * 1 + .7)) < 1){ o.got = 1; got++; pops.push({ a: 1 }); } });
+    if (star){ star.k = Math.min(1, star.k + dt * .8);
+      const b = P(0, 2.4 + star.k * 1.4 + Math.sin(t * 2) * .2, CZ - 9), r = state === 'get' ? 22 + Math.min(1, (t - tGet) * 2) * 30 : b.s * 1.1;
+      const cx = state === 'get' ? W / 2 : b.x, cy = state === 'get' ? 90 : b.y;
+      starShape(cx, cy, r, state === 'get' ? Math.max(0, 1 - (t - tGet)) * t * 8 : t * 3, true); }
+    hero(t, state === 'run');
+    pops = pops.filter(p => (p.a -= dt * 1.6) > 0);
+    pops.forEach(p => { x.globalAlpha = p.a; x.fillStyle = '#ffd23a'; x.font = '800 12px Nunito, system-ui'; x.textAlign = 'center'; x.fillText('+1', W / 2 + 18, 130 - (1 - p.a) * 20); x.globalAlpha = 1; });
+    if (state !== 'title'){
+      x.fillStyle = '#ffd23a'; x.beginPath(); x.ellipse(16, 15, 5, 7, 0, 0, 7); x.fill(); x.strokeStyle = '#8a5a00'; x.lineWidth = 1; x.stroke();
+      big('× ' + got, 40, 15, 15, 0, [['#ffffff', '#b0b0c0']]);
+      starShape(W - 46, 15, 8, 0, false); big('× ' + stars, W - 20, 15, 15, 0, [['#ffffff', '#b0b0c0']]);
+    }
+    if (state === 'title'){ x.fillStyle = 'rgba(20,10,48,.35)'; x.fillRect(0, 0, W, H); big('DADOU 64', W / 2, 78, 44, t, COLS);
+      if (Math.floor(t * 2) % 2) big('TOUCHE POUR JOUER', W / 2, 132, 13, 0, [['#ffffff', '#9090b0']]); }
+    if (state === 'get') big(g.getText || 'BISOUS !', W / 2, 168, 34, t, COLS);
+    requestAnimationFrame(frame);
+  }
+  cv.addEventListener('pointerdown', () => {
+    if (state === 'title'){ state = 'run'; msg.textContent = g.runText || ''; return; }
+    if (state === 'run' && jy === 0){ vy = 6.2; jy = .001; return; }
+    if (state === 'star' && star.k > .6){ state = 'get'; tGet = (performance.now() - t0) / 1000; stars = 1; msg.textContent = '';
+      setTimeout(() => { const cw = el.querySelector('.cwrap'); cw.innerHTML = revealHTML(g.reveal, g._day); cw.hidden = false; }, 2200); }
   });
-  const taps = (what, cv) => new Promise(res => {
-    cv.classList.add('tapme');
-    cv._tap = () => { cv._tap = null; cv.classList.remove('tapme'); jump = 1; setTimeout(() => { bump = 1; block = 1; res(); }, 300); };
-  });
-  rpgScene(el, g, draw, fx, taps);
+  frame();
+};
+
+// offline T-rex chasing a hot dog along the Coney Island boardwalk
+WIDGETS.dino = (el, g) => {
+  const W = 320, H = 150, GY = 126, DX = 34, INK = '#535353';
+  const BODY = ["...........ggggggg..","..........ggggggggg.","..........gg.gggggg.","..........ggggggggg.","..........ggggggggg.","..........gggg......",
+    "..........gggrrwr...","g........ggggwrr....","g.......gggggr......","gg.....ggggggg.g....","ggg...gggggggg.g....","gggggggggggggg......","gggggggggggggg......",".gggggggggggg.......","..gggggggggg........","...gggggggg........."];
+  const LEGS = [["....ggg..gg.........","....gg....g.........","....g.....gg........","....gg.............."],
+                ["....ggg..gg.........","....g.....gg........","....gg....g.........","..........gg........"]];
+  const DPAL = { g: INK, r: '#d8343a', w: '#ffffff' };
+  const DOG = ["...bbbbbbbbbb...",".ssssssssssssss.","ssyssyssyssyssss",".ssssssssssssss.","..bbbbbbbbbbbb..","...bbbbbbbbbb..."];
+  const DLEG = [["....g.....g.....","...gg....gg....."], ["...g.......g....","....gg...gg....."]];
+  const HPAL = { b: '#e6b36a', s: '#b5442e', y: '#f2c21b', g: INK };
+  el.innerHTML = `<div class="offline"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 7a12 12 0 0 1 16 0M5 10.5a7.5 7.5 0 0 1 10 0M8 14a3 3 0 0 1 4 0" stroke="#535353" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M3 3l14 14" stroke="#535353" stroke-width="1.8" stroke-linecap="round"/></svg>
+    <b>${esc(g.offTitle || '')}</b><span>${esc(g.offText || '')}</span></div>
+    <div class="dinogame"><canvas width="${W*2}" height="${H*2}"></canvas></div><p class="dmsg">${esc(g.prompt || '')}</p><div class="cwrap" hidden></div>`;
+  const cv = el.querySelector('canvas'), x = cv.getContext('2d'), msg = el.querySelector('.dmsg'); x.scale(2, 2);
+  let state = 'idle', y = 0, vy = 0, gap = 210, speed = 2.6, dist = 0, obs = [], next = 60, hurt = 0, hopY = 0, hopV = 0, last = performance.now(), t0 = last, endT = 0, oups = 0;
+  const hi = +(localStorage.getItem('dadou26-dino') || 0);
+  function bg(){
+    x.strokeStyle = '#d4d4d4'; x.fillStyle = '#d4d4d4'; x.lineWidth = 1;
+    const off = dist * .15;
+    for (let k = -1; k < 2; k++){
+      const bx = 70 + k * 420 - off % 420;
+      const cx = bx, cy = 66, r = 42, a0 = dist * .004;
+      x.beginPath(); x.arc(cx, cy, r, 0, 7); x.stroke(); x.beginPath(); x.arc(cx, cy, r - 6, 0, 7); x.stroke();
+      for (let i = 0; i < 16; i++){ const a = a0 + i * Math.PI / 8; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); x.stroke();
+        x.fillRect(cx + Math.cos(a) * r - 2.5, cy + Math.sin(a) * r, 5, 4); }
+      x.beginPath(); x.moveTo(cx - 24, GY); x.lineTo(cx, cy); x.lineTo(cx + 24, GY); x.stroke();
+      const tx = bx + 150; x.beginPath(); x.moveTo(tx - 9, GY); x.lineTo(tx - 3, 30); x.moveTo(tx + 9, GY); x.lineTo(tx + 3, 30); x.stroke();
+      for (let j = 34; j < GY; j += 8){ x.beginPath(); x.moveTo(tx - 3 - (j - 30) / 96 * 6, j); x.lineTo(tx + 3 + (j - 30) / 96 * 6, j + 8); x.stroke(); }
+      x.beginPath(); x.arc(tx, 30, 16, Math.PI, 0); x.stroke(); for (let i = 0; i <= 8; i++){ x.beginPath(); x.moveTo(tx, 30); x.lineTo(tx + Math.cos(Math.PI + i * Math.PI / 8) * 16, 30 + Math.sin(Math.PI + i * Math.PI / 8) * 16); x.stroke(); }
+      const rx = bx + 220; x.beginPath(); x.moveTo(rx, GY - 8); [[20, 40], [40, 92], [70, 60], [95, 80], [120, 70], [150, GY - 8]].forEach(([a, b]) => x.lineTo(rx + a, b)); x.stroke();
+      for (let i = 0; i < 150; i += 10){ const yy = i < 40 ? GY - 8 - (i / 40) * 78 : i < 70 ? 40 + (i - 40) : 70; x.beginPath(); x.moveTo(rx + i, Math.max(40, yy)); x.lineTo(rx + i, GY); x.stroke(); }
+      x.font = '6px "Press Start 2P"'; x.textAlign = 'center'; x.fillText('CONEY ISLAND', rx + 75, GY - 14);
+    }
+    x.fillStyle = '#e6e6e6'; [[40, 20], [200, 34], [290, 16]].forEach(([cx, cy]) => { const sx = ((cx - dist * .05) % 360 + 360) % 360 - 20; x.fillRect(sx, cy, 24, 3); x.fillRect(sx + 5, cy - 3, 12, 3); });
+  }
+  function obstacle(o){
+    x.fillStyle = INK;
+    if (o.k === 0){ x.fillRect(o.x, GY - 16, 11, 16); x.fillRect(o.x - 1, GY - 18, 13, 3); x.fillStyle = '#f7f7f7'; for (let i = 2; i < 10; i += 3) x.fillRect(o.x + i, GY - 13, 1, 11); }
+    else if (o.k === 1){ x.fillRect(o.x, GY - 10, 16, 10); x.fillRect(o.x + 2, GY - 15, 4, 5); x.fillRect(o.x + 10, GY - 15, 4, 5); x.fillRect(o.x + 6, GY - 19, 4, 9); x.fillRect(o.x + 7, GY - 23, 1, 4); x.fillStyle = '#d8343a'; x.fillRect(o.x + 8, GY - 23, 3, 2); }
+    else { x.fillRect(o.x + 7, GY - 22, 2, 22); x.beginPath(); x.moveTo(o.x - 3, GY - 20); x.quadraticCurveTo(o.x + 8, GY - 34, o.x + 19, GY - 20); x.fill(); }
+  }
+  const box = o => o.k === 2 ? [o.x + 6, GY - 22, 4, 22] : o.k === 1 ? [o.x, GY - 19, 16, 19] : [o.x, GY - 18, 12, 18];
+  function frame(){
+    if (!el.isConnected) return;
+    const now = performance.now(), k = Math.min(3, (now - last) / 16.7), t = (now - t0) / 1000; last = now;
+    x.fillStyle = '#f7f7f7'; x.fillRect(0, 0, W, H);
+    if (state === 'run'){
+      dist += speed * k; speed = Math.min(4.2, speed + .0009 * k); gap -= .2 * k; if (hurt > 0) hurt -= k / 60;
+      if ((next -= k) <= 0){ obs.push({ x: W + 10, k: Math.floor(Math.random() * 3) }); next = 75 + Math.random() * 80 - speed * 4; }
+      obs.forEach(o => o.x -= speed * k); obs = obs.filter(o => o.x > -30);
+      const hx = DX + gap; if (hopY === 0 && obs.some(o => o.x > hx - 4 && o.x < hx + 34)){ hopV = 5.4; }
+      if (hurt <= 0) for (const o of obs){ const [ox, oy, ow, oh] = box(o); if (DX + 10 < ox + ow && DX + 28 > ox && GY - y - 6 > oy){ hurt = 1; gap = Math.min(220, gap + 28); oups = 1; break; } }
+      if (gap <= 40){ state = 'caught'; endT = t; const sc = Math.floor(dist / 10); if (sc > hi) localStorage.setItem('dadou26-dino', sc); msg.textContent = g.win || '';
+        setTimeout(() => { const cw = el.querySelector('.cwrap'); cw.innerHTML = revealHTML(g.reveal, g._day); cw.hidden = false; }, 1600); }
+    }
+    if (y > 0 || vy){ vy -= .42 * k; y += vy * k; if (y <= 0){ y = 0; vy = 0; } }
+    if (hopY > 0 || hopV){ hopV -= .42 * k; hopY += hopV * k; if (hopY <= 0){ hopY = 0; hopV = 0; } }
+    bg();
+    x.fillStyle = INK; x.fillRect(0, GY, W, 1);
+    for (let i = 0; i < 40; i++){ const px = ((i * 53 - dist) % W + W) % W; x.fillRect(px, GY + 3 + (i * 7) % 12, 2 + i % 3, 1); }
+    obs.forEach(obstacle);
+    const run = state === 'run', fr = run ? Math.floor(t * 10) % 2 : 0;
+    const hx = state === 'caught' ? DX + 40 : DX + gap;
+    if (state !== 'caught' || t - endT < .35){ pix(x, [...DOG, ...DLEG[run ? 1 - fr : 0]], HPAL, hx, GY - 16 - hopY, 2, null); }
+    if (!(hurt > 0 && Math.floor(t * 12) % 2)){ const lunge = state === 'caught' ? Math.min(1, (t - endT) * 4) * 10 : 0; pix(x, [...BODY, ...LEGS[fr]], DPAL, DX + lunge, GY - 40 - y, 2, null); }
+    x.fillStyle = INK; x.font = '7px "Press Start 2P"'; x.textAlign = 'right'; x.textBaseline = 'top';
+    x.fillText(`HI ${String(Math.max(hi, Math.floor(dist / 10))).padStart(5, '0')}  ${String(Math.floor(dist / 10)).padStart(5, '0')}`, W - 8, 8);
+    x.textAlign = 'left'; x.fillText('HOT DOG', 8, 8); x.fillStyle = '#d4d4d4'; x.fillRect(8, 18, 60, 4); x.fillStyle = '#d8343a'; x.fillRect(8, 18, 60 * Math.max(0, Math.min(1, (220 - gap) / 180)), 4);
+    if (oups > 0){ x.fillStyle = `rgba(83,83,83,${oups})`; x.textAlign = 'center'; x.fillText('OUPS !', DX + 22, GY - 58 - y); oups -= k / 50; }
+    if (state === 'idle'){ x.fillStyle = INK; x.textAlign = 'center'; x.fillText(Math.floor(t * 2) % 2 ? 'APPUIE POUR SAUTER' : '', W / 2, 60); }
+    if (state === 'caught' && t - endT > .3){ x.fillStyle = INK; x.textAlign = 'center'; x.font = '10px "Press Start 2P"'; x.fillText('MIAM !', W / 2, 54); }
+    requestAnimationFrame(frame);
+  }
+  cv.addEventListener('pointerdown', e => { e.preventDefault();
+    if (state === 'idle'){ state = 'run'; msg.textContent = g.runText || ''; }
+    if (state === 'run' && y === 0){ vy = 7.4; y = .01; } });
+  frame();
 };
 
 // LEGO: snap the bricks in place, they spell the gift
