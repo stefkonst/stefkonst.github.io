@@ -171,6 +171,26 @@ canvas.tapme{cursor:pointer}
 @keyframes flick{from{transform:scale(1,1) rotate(-2deg)}to{transform:scale(.92,1.06) rotate(2deg)}}
 @keyframes glow{from{opacity:.25}to{opacity:.45}}
 .candle[hidden]{display:none}
+.stage{position:relative;height:190px;border-radius:12px;overflow:hidden;background:radial-gradient(ellipse at 50% 30%,#3a2a6a,#120a26);border:3px solid #6a4a1a}
+.stage .scene{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#ffe9a8;text-align:center;padding:0 40px}
+.stage .scene b{font-family:Fraunces,serif;font-size:1.5rem;line-height:1.15}
+.stage .scene small{font-size:.8rem;letter-spacing:.12em;opacity:.85;margin-top:4px}
+.stage .scene::after{content:"";position:absolute;left:0;right:0;bottom:0;height:24px;background:#5a3418}
+.birds{position:absolute;inset:0;pointer-events:none}
+.birds i{position:absolute;top:110%;font-style:normal;font-size:1.4rem;animation:birdup 1.6s ease-out forwards}
+@keyframes birdup{to{top:6%;transform:rotate(-10deg)}}
+.curt{position:absolute;top:0;bottom:0;width:51%;background:repeating-linear-gradient(90deg,#9e1b2a 0 14px,#c22a3a 14px 22px,#8a1424 22px 30px);transition:transform 1.4s cubic-bezier(.6,0,.3,1);z-index:2;box-shadow:inset 0 -10px 20px rgba(0,0,0,.3)}
+.curt.l{left:0}.curt.r{right:0}
+.stage.open .curt.l{transform:translateX(-88%)}.stage.open .curt.r{transform:translateX(88%)}
+.valance{position:absolute;left:0;right:0;top:0;height:18px;background:#b8902a;z-index:3;box-shadow:0 3px 6px rgba(0,0,0,.4)}
+.pipes{display:flex;justify-content:center;align-items:flex-start;gap:6px;margin-top:6px}
+.pipes button{width:42px;border:0;border-radius:6px 6px 14px 14px;background:linear-gradient(90deg,#b98a4a,#e2b878 45%,#a8783a);box-shadow:inset 0 6px 0 #6a4a22,0 3px 6px rgba(0,0,0,.2);cursor:pointer;position:relative}
+.pipes button span{position:absolute;left:50%;top:-4px;transform:translateX(-50%);opacity:0;color:var(--accent);font-size:1.3rem}
+.pipes button.on{animation:pipe .45s}
+.pipes button.on span{animation:note .7s ease-out}
+@keyframes pipe{30%{filter:brightness(1.35);transform:translateY(3px)}}
+@keyframes note{from{opacity:1;top:-4px}to{opacity:0;top:-40px}}
+.fbtns{margin-top:10px}
 .ticket{border-radius:14px;background:linear-gradient(135deg,#ffe28a,#ffb84a);padding:10px;box-shadow:0 4px 14px rgba(0,0,0,.18);border:2px dashed #c47a10}
 .thead{font-weight:800;letter-spacing:.18em;font-size:.8rem;color:#7a3c10}
 .tfoot{font-size:.75rem;color:#7a3c10;margin-top:6px}
@@ -1667,6 +1687,46 @@ WIDGETS.tray = (el, g) => {
     b.disabled = true; b.classList.add('gone'); plate.insertAdjacentHTML('beforeend', `<span>${it.e}</span>`); n++; line.textContent = it.line || '';
     if (n === need){ line.textContent = g.win || ''; tray.classList.add('go');
       setTimeout(() => { const cw = el.querySelector('.cwrap'); cw.innerHTML = revealHTML(g.reveal, g._day); cw.hidden = false; }, 1300); }
+  });
+};
+
+// 12: replay Papageno's panpipe call, the curtain opens on the gift
+WIDGETS.flute = (el, g) => {
+  const NOTES = [523.25, 587.33, 659.25, 698.46, 783.99], SEQ = g.seq || [0, 1, 2, 3, 4];
+  el.innerHTML = `<div class="stage"><div class="scene"><div class="birds"></div><b>${esc(g.stageText || '')}</b><small>${esc(g.stageSub || '')}</small></div>
+      <div class="curt l"></div><div class="curt r"></div><div class="valance"></div></div>
+    <p class="dmsg">${esc(g.prompt || '')}</p>
+    <div class="pipes">${NOTES.map((_, i) => `<button data-i="${i}" style="height:${150 - i * 18}px"><span>${'♪'}</span></button>`).join('')}</div>
+    <div class="fbtns"><button class="btn" id="listen">${esc(g.listen || '▶ Écouter')}</button></div><p class="hline"></p><div class="cwrap" hidden></div>`;
+  const msg = el.querySelector('.dmsg'), line = el.querySelector('.hline'), pipes = [...el.querySelectorAll('.pipes button')], stage = el.querySelector('.stage');
+  let ac = null, pos = 0, busy = false, heard = false, done = false;
+  function tone(i, len = .42){
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume();
+      const t = ac.currentTime, o = ac.createOscillator(), vib = ac.createOscillator(), vg = ac.createGain(), gn = ac.createGain();
+      o.type = 'sine'; o.frequency.value = NOTES[i]; vib.frequency.value = 5.5; vg.gain.value = 4; vib.connect(vg); vg.connect(o.frequency);
+      gn.gain.setValueAtTime(0, t); gn.gain.linearRampToValueAtTime(.28, t + .05); gn.gain.setValueAtTime(.28, t + len - .12); gn.gain.linearRampToValueAtTime(0, t + len);
+      o.connect(gn); gn.connect(ac.destination); o.start(t); vib.start(t); o.stop(t + len + .02); vib.stop(t + len + .02);
+    } catch(e){}
+    const p = pipes[i]; p.classList.remove('on'); void p.offsetWidth; p.classList.add('on');
+  }
+  async function play(){
+    if (busy || done) return; busy = true; pos = 0; line.textContent = '';
+    for (const i of SEQ){ tone(i, .36); await new Promise(r => setTimeout(r, 300)); }
+    busy = false; heard = true; msg.textContent = g.yourTurn || '';
+  }
+  el.querySelector('#listen').onclick = play;
+  pipes.forEach(p => p.onclick = () => {
+    if (busy || done) return;
+    const i = +p.dataset.i; tone(i);
+    if (!heard){ line.textContent = g.listenFirst || ''; return; }
+    if (i !== SEQ[pos]){ pos = 0; line.textContent = g.wrong || ''; return; }
+    if (++pos < SEQ.length){ line.textContent = ''; return; }
+    done = true; line.textContent = ''; msg.textContent = g.win || '';
+    const birds = el.querySelector('.birds'); birds.innerHTML = Array.from({ length: 6 }, (_, k) => `<i style="animation-delay:${k * .12}s;left:${8 + k * 15}%">🐦</i>`).join('');
+    setTimeout(() => stage.classList.add('open'), 500);
+    setTimeout(() => { [0, 2, 4, 3, 4].forEach((n, k) => setTimeout(() => tone(n, .3), k * 220)); }, 700);
+    setTimeout(() => { const cw = el.querySelector('.cwrap'); cw.innerHTML = revealHTML(g.reveal, g._day); cw.hidden = false; }, 2300);
   });
 };
 
